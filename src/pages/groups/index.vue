@@ -41,9 +41,6 @@ onShow(() => {
   uni.setNavigationBarColor({ frontColor: "#000000", backgroundColor: theme.colors.white });
 });
 
-function explore() {
-  uni.showToast({ title: "发布组局功能开发中", icon: "none" });
-}
 const statusBarHeight = windowInfo.statusBarHeight || 0;
 const menuButtonRect = typeof uni.getMenuButtonBoundingClientRect === "function"
   ? uni.getMenuButtonBoundingClientRect()
@@ -156,7 +153,7 @@ function demo(message: string) { uni.showToast({ title: message, icon: "none" })
     </scroll-view>
     </view>
 
-    <AppTabBar active="discover" owner-route="pages/groups/index" @discover="explore" />
+    <AppTabBar active="discover" owner-route="pages/groups/index" />
 
     <!-- #ifdef H5 -->
     <Teleport to="body">

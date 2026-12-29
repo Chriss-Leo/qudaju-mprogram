@@ -1,0 +1,83 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>趣搭局 · 发起组局交互稿</title>
+<style>
+/* Snapshot of src/theme/tokens.json */
+:root{--text:#1F1F1F;--card:#F7F8FA;--white:#FFFFFF;--black:#000000;--primary:#1C4A9C;--accent:#FA704B;--accentForeground:#FFFFFF;--registrationMuted:#E9EDF3;--border:#D8DEE8;--textSecondary:#616161;--textMuted:#757575;--input:#EDF2FA;--tag:#E7EEF9;--family:-apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;--normal:400;--bold:600;--leading:1.5;--small:12px;--sub:14px;--bodySize:15px;--heading:17px;--big:21px;--round:10px;--pill:17px}
+*{box-sizing:border-box}body{margin:0;background:var(--card);color:var(--text);font:var(--normal) var(--bodySize)/var(--leading) var(--family)}
+main{margin:auto;max-width:430px;height:100dvh;background:var(--white);display:flex;flex-direction:column;position:relative}
+header,footer,.row,.line,.photos,.choices{display:flex;align-items:center;gap:10px}
+header{justify-content:center;min-height:62px;position:relative;font-size:var(--heading);font-weight:var(--bold)}
+header button{position:absolute;left:10px;padding:10px}
+.capsule{position:absolute;right:12px;border:1px solid var(--border);border-radius:var(--pill);padding:4px 11px;display:flex;align-items:center;gap:10px}
+.capsule i{width:15px;height:15px;border:2px solid;border-radius:50%;display:grid;place-items:center}
+.capsule i:after{content:'';background:currentColor;width:5px;height:5px;border-radius:50%}
+.capsule b{line-height:1;letter-spacing:1px;border-right:1px solid var(--border);padding-right:9px}
+button,input,textarea{color:inherit;background:none;border:0;padding:0;font:inherit;min-width:0}button{cursor:pointer}input,textarea{width:100%;display:block}textarea{resize:none}
+section{overflow:auto;flex:1;padding:0 20px 20px;scrollbar-width:none}
+footer{padding:12px 20px max(18px,env(safe-area-inset-bottom));border-top:1px solid var(--registrationMuted)}
+footer button,.wide{border-radius:var(--round);padding:13px 0;font-weight:var(--bold);color:var(--primary);background:var(--input);flex:1}
+.action-accent{background:var(--accent);color:var(--accentForeground);flex:2}
+.photos{margin:14px 0 8px;overflow:auto;scrollbar-width:none;gap:8px}
+.tile{flex:0 0 calc((100% - 24px)/4);aspect-ratio:1;position:relative;overflow:hidden;border-radius:var(--round);background:var(--card);color:var(--textMuted);touch-action:pan-x}
+.tile img,.hero{width:100%;height:100%;object-fit:cover;display:block}
+.tile span,.tile button,.heroWrap span{position:absolute;bottom:0;left:0;color:var(--white);background:color-mix(in srgb,var(--black) 60%,transparent);font-size:var(--small);padding:2px 7px;border-top-right-radius:var(--round)}
+.tile button{top:0;right:0;left:auto;bottom:auto;border-radius:0 0 0 var(--round);font-size:var(--bodySize)}
+.tile strong{font-size:var(--big);display:block;line-height:1}
+small,.hint{color:var(--textMuted);font-size:var(--small)}
+.line{justify-content:space-between}.blue{color:var(--primary)}.title,h2{font-size:var(--big);font-weight:var(--bold);margin:20px 0 10px;overflow-wrap:anywhere}
+.row{width:100%;text-align:left;min-height:55px;border-bottom:1px solid var(--registrationMuted)}
+.row span{margin-left:auto;color:var(--textSecondary);font-size:var(--sub);text-align:right;max-width:60%;overflow-wrap:anywhere}
+.icon{width:20px;vertical-align:middle}.avatar.icon{width:34px}.arrow{width:14px}.choices{flex-wrap:wrap;gap:8px;margin:10px 0 18px}
+.chip{padding:6px 12px;background:var(--card);border-radius:var(--round);font-size:var(--sub)}
+.on{color:var(--primary);background:var(--tag);font-weight:var(--bold)}
+h3{margin:20px 0 8px;font-size:var(--bodySize)}
+.divider{height:8px;background:var(--card);margin:18px -20px 0}
+label{display:block;margin:16px 0 6px;font-weight:var(--bold)}
+.field{background:var(--card);padding:13px;border-radius:var(--round);margin:6px 0;font-weight:var(--normal)}
+.heroWrap{position:relative;margin:0 -20px}.hero{height:252px}.heroWrap span{left:auto;bottom:14px;right:18px;border-radius:var(--pill)}
+.avatar{width:34px;height:34px;object-fit:cover;border-radius:50%}
+p{overflow-wrap:anywhere;white-space:pre-wrap}.center{text-align:center;padding-top:56px}.mark{margin:0 auto 18px;display:grid;place-items:center;width:78px;height:78px;border-radius:50%;background:var(--tag)}.mark img{width:42px}
+.ticket{text-align:left;margin-top:32px;background:var(--card);padding:12px;border-radius:var(--round);display:flex;align-items:center;gap:14px;overflow-wrap:anywhere}.ticket img{width:84px;height:84px;object-fit:cover;border-radius:var(--round)}
+dialog{border:0;border-radius:var(--round);width:min(92%,390px);color:var(--text);padding:20px}dialog::backdrop{background:color-mix(in srgb,var(--black) 55%,transparent)}.wide{width:100%;margin-top:20px}
+</style>
+<main></main><dialog></dialog><input hidden type=file multiple accept="image/jpeg,image/png,image/webp" style="display:none">
+<script>
+const $=s=>document.querySelector(s),root='../../../src/static/',photo=root+'group-detail/',icon=(n,c='blue')=>'<img alt="" class="icon" src="'+root+'ui-icons/'+n+'-'+c+'.svg">'
+const cats={陪拍:['城市漫步','人像互拍','胶片','夜景'],桌游:['新手友好','策略','聚会'],向导:['探店','街区漫游','人文'],户外:['徒步','骑行','露营'],交友:['咖啡','读书','观影']}
+let d={pics:[1,2,3].map(i=>photo+'photo-'+i+'.jpg'),title:'周六去武康路，边走边拍',body:'趁着午后的光，一起逛逛梧桐树下的小店。手机、相机都可以，轮流帮彼此拍几张照片。',cat:'陪拍',tags:['城市漫步','人像互拍'],start:'2027-01-09T14:00',end:'2027-01-09T17:00',deadline:'2027-01-09T12:00',area:'徐汇区 · 武康路',place:'武康大楼对面，蓝色路牌下见',count:6,review:true,paid:true,price:'25',use:'含一杯咖啡及一次拍立得合影'}
+let draft,screen='edit',offset=0
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),when=v=>v.slice(5).replace('-','/').replace('T',' '),time=()=>when(d.start)+' – '+(d.end.slice(0,10)==d.start.slice(0,10)?d.end.slice(-5):when(d.end)),fee=()=>d.paid?'¥'+d.price+' / 人':'免费',mode=()=>d.review?'局主审核':'直接加入'
+const btn=(label,fn,cls='')=>'<button class="'+cls+'" onclick="'+fn+'">'+label+'</button>',chip=(v,on,fn)=>btn(v,fn,'chip '+(on?'on':'')),row=(ic,k,v,next)=>btn(icon(ic)+k+'<span>'+esc(v)+'</span>'+(next?'<img class="arrow" src="'+root+'ui-icons/chevron-muted.svg">':''),next?"go('"+next+"')":'','row')
+function go(s){if(screen==='edit')offset=$('section').scrollTop;screen=s;render()}
+function modal(html){$('dialog').innerHTML=html+btn('关闭',"$('dialog').close()",'wide');$('dialog').showModal()}
+function field(k,label,type='text'){return '<label>'+label+'<input class="field" type="'+type+'" value="'+esc(d[k])+'" oninput="d.'+k+'=this.value"></label>'}
+function selectCat(c){if(c!==d.cat){d.cat=c;d.tags=[];render()}}
+function tag(t){if(d.tags.includes(t))d.tags=d.tags.filter(v=>v!==t);else if(d.tags.length<3)d.tags.push(t);else return modal('最多选 3 个标签');render()}
+function move(i,j){if(j<0||j>=d.pics.length)return;d.pics.splice(j,0,d.pics.splice(i,1)[0]);render()}
+function zoom(i){modal('<img style="width:100%" src="'+d.pics[i]+'"><div class="line">'+btn('前移',"$('dialog').close();move("+i+","+(i-1)+")")+btn('设为封面',"$('dialog').close();move("+i+",0)",'blue')+btn('后移',"$('dialog').close();move("+i+","+(i+1)+")")+'</div>')}
+function save(){draft=structuredClone(d);modal('草稿已保存在本次预览中，刷新后清除。')}
+function check(s){if((s==='preview'||screen==='activity')&&(d.start>=d.end||!d.start||!d.deadline||d.deadline>d.start||!d.area.trim()||!d.place.trim()||!Number.isInteger(+d.count)||+d.count<1))return modal('请检查活动时间、报名截止、地点和招募人数。');if(screen!=='activity'&&d.paid&&(!(d.price>0)||!d.use.trim()))return modal('请填写每人费用和用途。');if(s==='preview'&&(!d.title.trim()||!d.body.trim()||!d.tags.length))return modal('请填写标题、正文并至少选择一个标签。');go(s)}
+function render(){
+let s=screen,back=s==='edit'?"modal(btn('保存草稿','save()','wide')+(draft?btn('恢复上次草稿','restore()','wide'):'')+btn('新建空白组局','blank()','wide'))":s==='done'?"go('preview')":"go('edit')",html='',foot=''
+if(s==='edit'){
+html='<div class="photos">'+d.pics.map((p,i)=>'<div class="tile"><img onclick="zoom('+i+')" src="'+p+'">'+(!i?'<span>封面</span>':'')+btn('×','d.pics.splice('+i+',1);render()')+'</div>').join('')+(d.pics.length<9?btn('<strong>＋</strong><small>'+d.pics.length+' / 9</small>',"document.querySelector('[type=file]').click()",'tile'):'')+'</div><small>点击图片预览、调整顺序或更换封面</small><input class="title" placeholder="给这场局起个名字" value="'+esc(d.title)+'" oninput="d.title=this.value"><textarea rows="4" placeholder="介绍玩法、行程和需要带的东西" oninput="d.body=this.value">'+esc(d.body)+'</textarea><h3>活动分类</h3><div class="choices">'+Object.keys(cats).map(c=>chip(c,d.cat===c,"selectCat('"+c+"')")).join('')+'</div><div class="line"><b>兴趣标签</b><small>已选 '+d.tags.length+' / 3</small></div><div class="choices">'+cats[d.cat].map(t=>chip(t,d.tags.includes(t),"tag('"+t+"')")).join('')+'</div><div class="divider"></div>'+row('calendar','活动时间',time(),'activity')+row('location','活动地点',d.area,'activity')+row('people','招募人数',d.count+' 人','activity')+row('settings','报名设置',mode()+' · '+fee(),'signup')
+foot=btn('存草稿','save()')+btn('预览组局',"check('preview')",'action-accent')
+}else if(s==='activity'){
+html=field('start','开始时间','datetime-local')+field('end','结束时间','datetime-local')+field('deadline','报名截止','datetime-local')+field('count','招募人数','number')+'<div class="divider"></div>'+field('area','公开区域或公共场所')+field('place','集合细节')+'<small>'+icon('lock')+(d.review?' 审核通过后可见':' 报名成功后可见')+'</small>'
+}else if(s==='signup'){
+html='<h3>报名方式</h3><div class="choices">'+chip('局主审核',d.review,'d.review=true;render()')+chip('直接加入',!d.review,'d.review=false;render()')+'</div><p>'+(d.review?'你确认申请后，对方才能看到集合细节。':'报名成功后，对方就能看到集合细节。')+'</p><div class="divider"></div><h3>活动费用</h3><div class="choices">'+chip('免费',!d.paid,'d.paid=false;render()')+chip('固定费用',d.paid,'d.paid=true;render()')+'</div>'+(d.paid?field('price','每人费用（元）','number')+field('use','费用用途及包含内容'):'')+'<p class="hint">'+(d.paid?(d.review?'审核通过后付款，':'')+'付款成功才占名额。':d.review?'审核通过后占用名额。':'提交报名成功后占用名额。')+'</p>'
+}else if(s==='preview'){
+html=(d.pics.length?'<div class="heroWrap"><img class="hero" onclick="cycle(this)" src="'+d.pics[0]+'"><span>1 / '+d.pics.length+'</span></div>':'')+'<h2>'+esc(d.title)+'</h2><div class="choices">'+[d.cat,...d.tags].map(t=>'<span class="chip on">'+t+'</span>').join('')+'</div><div class="line"><div><img class="avatar icon" src="'+photo+'participant-2.jpg"> 小禾 · 局主</div><b class="blue">'+fee()+'</b></div>'+row('calendar','时间',time())+row('location','地点',d.area)+row('people','招募',d.count+' 人 · '+mode())+row('clock','截止',when(d.deadline))+'<h3>活动介绍</h3><p>'+esc(d.body)+'</p>'+(d.paid?'<h3>费用说明</h3><p>'+esc(d.use)+'</p>':'')
+foot=btn('继续编辑',"go('edit')")+btn('确认发布',"go('done')",'action-accent')
+}else{
+html='<div class="center"><div class="mark">'+icon('check')+'</div><h2>组局发布成功</h2><p>邀请感兴趣的朋友一起来吧。</p><div class="ticket">'+(d.pics.length?'<img src="'+d.pics[0]+'">':'')+'<div><b>'+esc(d.title)+'</b><br><small>'+time()+'<br>'+esc(d.area)+'</small></div></div><p class="hint">设计演示 · 没有实际发布或发送邀请</p></div>'
+foot=btn('管理报名',"modal('暂无报名 · 招募 '+d.count+' 人')")+btn('分享给朋友',"modal('分享预览<br>'+esc(d.title)+'<br>'+time()+'<br>'+esc(d.area))",'action-accent')
+}
+$('main').innerHTML='<header>'+btn(icon(s==='edit'?'close':'back','black'),back)+({edit:'发布组局',activity:'活动设置',signup:'报名设置',preview:'组局预览',done:'发布结果'})[s]+'<div class="capsule"><b>•••</b><i></i></div></header><section>'+html+'</section><footer>'+(foot||btn('完成',"check('edit')",'action-accent'))+'</footer>'
+if(s==='edit')$('section').scrollTop=offset
+}
+function cycle(el){let i=(d.pics.indexOf(el.getAttribute('src'))+1)%d.pics.length;el.src=d.pics[i];el.nextElementSibling.textContent=(i+1)+' / '+d.pics.length}
+function restore(){$('dialog').close();d=structuredClone(draft);render()}
+function blank(){$('dialog').close();Object.assign(d,{pics:[],title:'',body:'',tags:[],area:'',place:'',start:'',end:'',deadline:'',count:'',review:true,paid:false,price:'',use:''});offset=0;render()}
+$('[type=file]').onchange=e=>{let failed=false;for(const f of e.target.files){if(d.pics.length>=9||f.size>10485760||!['image/jpeg','image/png','image/webp'].includes(f.type)){failed=true;continue}d.pics.push(URL.createObjectURL(f))}e.target.value='';render();$('.photos').scrollLeft=9999;if(failed)modal('最多 9 张，每张不超过 10 MB，支持 JPG、PNG、WebP。')}
+render()
+</script></html>

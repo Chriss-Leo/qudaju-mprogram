@@ -17,7 +17,6 @@ const primaryLinks = [{ label: "我的报名", icon: "calendar" }, { label: "我
 const compactLinks = [{ label: "我的收藏", icon: "favorite" }, { label: "费用记录", icon: "wallet" }];
 const utilityLinks = [{ label: "客服与帮助", icon: "support" }, { label: "设置", icon: "settings" }];
 function pending(label: string) { if (label === "我的报名") openFlow("my-registrations"); else if (label === "我发起的") openFlow("my-hosted"); else if (label === "消息") openFlow("messages"); else if (label === "设置") uni.showActionSheet({ itemList: ['退出登录'], success: async result => { if (result.tapIndex === 0) try { await logout(); } catch (error) { flowError(error); } } }); else uni.showToast({ title: label + "尚未接入，当前为界面预览", icon: "none" }); }
-function publish() { uni.showToast({ title: "发布组局功能开发中", icon: "none" }); }
 function editProfile() { profileVisible.value = true; }
 onShow(() => { avatarFailed.value = false; uni.setNavigationBarColor({ frontColor: "#000000", backgroundColor: theme.colors.white }); });
 </script>
@@ -64,7 +63,7 @@ onShow(() => { avatarFailed.value = false; uni.setNavigationBarColor({ frontColo
         </button>
       </view>
     </view>
-    <AppTabBar active="profile" owner-route="pages/profile/index" @discover="publish" />
+    <AppTabBar active="profile" owner-route="pages/profile/index" />
     <WeChatProfileSheet :visible="profileVisible" @close="profileVisible = false" @saved="profileVisible = false; avatarFailed = false" />
   </view>
   </AuthBoundary>

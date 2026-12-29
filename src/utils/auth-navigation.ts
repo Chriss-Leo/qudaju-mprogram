@@ -1,8 +1,12 @@
 import { isAuthenticated, restoreAuth } from "../stores/auth";
 
-const protectedPaths = new Set(["profile", "my-registrations", "my-hosted", "group-members", "messages", "chat-invitation", "chat", "group-apply", "order-submit", "order-detail", "provider"]);
+const protectedPaths = new Set(["publish", "profile", "my-registrations", "my-hosted", "group-members", "messages", "chat-invitation", "chat", "group-apply", "order-submit", "order-detail", "provider"]);
 export function requiresLogin(url: string) { const path = url.split("?")[0].replace(/^\//, ""); return protectedPaths.has(path.split("/")[1]); }
 export function safeReturnURL(value: string) {
+  // Some runtimes leave the encoded next parameter intact in onLoad.
+  if (/^%2Fpages%2F/i.test(value)) {
+    try { value = decodeURIComponent(value); } catch { return "/pages/profile/index"; }
+  }
   if (!/^\/pages\/[a-z-]+\/index(?:\?[^#]*)?$/.test(value) || value.includes("\\") || value.length > 1000 || value.split("?")[0] === "/pages/login/index") return "/pages/profile/index";
   const allowed = new Set([...protectedPaths, "index", "groups", "service-detail"]);
   return allowed.has(value.split("/")[2]) ? value : "/pages/profile/index";

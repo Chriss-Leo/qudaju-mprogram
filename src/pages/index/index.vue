@@ -16,7 +16,6 @@ onResize(({ size }) => { if (size) entryHeight.value = size.windowHeight; });
 onShow(() => { uni.setNavigationBarColor({ frontColor: "#ffffff", backgroundColor: theme.colors.primary }); });
 onLoad(() => { uni.loadFontFace({ global: true, family: theme.fontFaces.display, source: roundedFontSource }); });
 function explore() { uni.navigateTo({ url: "/pages/groups/index" }); }
-function publish() { uni.showToast({ title: "发布组局功能开发中", icon: "none" }); }
 </script>
 
 <template>
@@ -46,7 +45,7 @@ function publish() { uni.showToast({ title: "发布组局功能开发中", icon:
       </view>
       <button v-if="posterFailed" class="entry-retry" @tap="posterFailed = false">重新加载背景</button>
     </view>
-    <AppTabBar active="home" owner-route="pages/index/index" @discover="publish" />
+    <AppTabBar active="home" owner-route="pages/index/index" />
   </view>
 </template>
 
