@@ -1,11 +1,21 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { online } from "../stores/online";
+import { myRegistration, statusLabel } from "../stores/meetups";
+import { computed, ref, watch } from "vue";
 import type { GroupCardData } from "../mocks/group-cards";
 import GroupPhotoGrid from "./GroupPhotoGrid.vue";
 import ParticipantAvatarStack from "./ParticipantAvatarStack.vue";
 import UiIcon from "./UiIcon.vue";
-const props = defineProps<{ group: GroupCardData; distance: string }>();
+const props = defineProps<{ groupId: string; group: GroupCardData; distance: string }>();
 const emit = defineEmits<{ (event: "open"): void }>();
+const action = computed(() => {
+  if (online[props.groupId]?.own) return "管理报名";
+  const status = myRegistration(props.groupId)?.status;
+  if (status === "review" || status === "payment" || status === "ongoing") return statusLabel[status];
+  if (props.group.isJoinedByMe) return "已报名";
+  if (online[props.groupId]?.closed) return "报名截止";
+  return props.group.joined >= props.group.capacity ? "已满员" : "去报名";
+});
 const hostFailed = ref(false);
 watch(() => props.group.hostAvatar, () => { hostFailed.value = false; });
 </script>
@@ -14,7 +24,7 @@ watch(() => props.group.hostAvatar, () => { hostFailed.value = false; });
   <view class="group-card" role="button" tabindex="0" :aria-label="`查看${group.title}`" @tap="emit('open')" @keydown.enter.self="emit('open')">
     <view class="group-card__header">
     <view class="group-card__host">
-      <image v-if="!hostFailed" class="group-card__avatar" :src="group.hostAvatar" mode="aspectFill" :aria-label="`${group.host}示例头像`" @error="hostFailed = true" />
+      <image v-if="group.hostAvatar && !hostFailed" class="group-card__avatar" :src="group.hostAvatar" mode="aspectFill" :aria-label="`${group.host}头像`" @error="hostFailed = true" />
       <view v-else class="group-card__avatar group-card__initial">{{ group.host.slice(0, 1) }}</view>
       <view class="group-card__identity"><text class="group-card__name">{{ group.host }}</text><text class="group-card__admission">{{ group.admission }}</text></view>
       <text class="group-card__tag">{{ group.category }}</text>
@@ -29,11 +39,11 @@ watch(() => props.group.hostAvatar, () => { hostFailed.value = false; });
     <GroupPhotoGrid class="group-card__gallery" :photos="group.photos" :label="group.category" />
     <view class="group-card__meta">
       <view><UiIcon name="clock" /><text>{{ group.time }}</text></view>
-      <view><UiIcon name="location" /><text>{{ group.area }}<text class="group-card__distance"> · {{ distance }}</text></text></view>
+      <view><UiIcon name="location" /><text>{{ group.area }}<text v-if="distance" class="group-card__distance"> · {{ distance }}</text></text></view>
     </view>
     <view class="group-card__footer">
       <view class="group-card__participants"><ParticipantAvatarStack :participants="group.participants" :total="group.joined" compact /><view class="group-card__capacity"><text class="group-card__joined">{{ group.joined }}</text><text> / {{ group.capacity }} 已报名</text></view></view>
-      <button class="group-card__apply" :class="{ 'group-card__apply--joined': group.isJoinedByMe }" :disabled="group.isJoinedByMe" :aria-label="`${group.isJoinedByMe ? '已报名' : '去报名'}：${group.title}`" @tap.stop="!group.isJoinedByMe && emit('open')" @keydown.enter.stop="!group.isJoinedByMe && emit('open')">{{ group.isJoinedByMe ? '已报名' : '去报名' }}</button>
+      <button class="group-card__apply" :class="{ 'group-card__apply--joined': action !== '去报名' }" :aria-label="`${action}，查看${group.title}详情`" @tap.stop="emit('open')" @keydown.enter.stop="emit('open')">{{ action }}</button>
     </view>
   </view>
 </template>

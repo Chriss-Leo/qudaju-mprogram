@@ -11,3 +11,21 @@ const (
 	HealthLive   = "/health/live"
 	HealthReady  = "/health/ready"
 )
+
+const (
+	Meetups       = "/meetups"
+	Meetup        = "/meetups/:id"
+	MeetupUpload  = "/meetup-images"
+	MeetupImage   = "/meetup-images/:name"
+	MeetupAction  = "/meetups/:id/action"
+	MeetupMembers = "/meetups/:id/members"
+)
+
+const (
+	Inbox        = "/inbox"
+	InboxUnread  = "/inbox/unread"
+	InboxRead    = "/inbox/read"
+	Invite       = "/meetups/:id/invite"
+	Thread       = "/chats/:id"
+	ThreadAction = "/chats/:id/action"
+)

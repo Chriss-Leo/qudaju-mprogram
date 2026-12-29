@@ -11,10 +11,13 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redis/v8"
 	"gorm.io/gorm"
+	"path/filepath"
 )
 
 type IdentityServer struct{ GSrv *gin.Engine }
 type Dependency struct {
+	ChatSvc     service.ChatSvc
+	MeetupSvc   service.MeetupSvc
 	IdentitySvc *service.IdentitySvc
 	ProfileSvc  *service.ProfileSvc
 	Ready       func(context.Context) error
@@ -22,16 +25,22 @@ type Dependency struct {
 
 func New(conf *config.Config, db *gorm.DB, redis redis.UniversalClient) starter.Server {
 	svc := service.NewIdentitySvc(repository.NewIdentityRepo(db), repository.NewSessionRepo(redis), rpc.NewWeChatClient(conf.WeChat.AppID, conf.WeChat.AppSecret), conf.WeChat.AppID, conf.Auth.TTL)
-	deps := Dependency{IdentitySvc: svc, ProfileSvc: &service.ProfileSvc{Users: repository.NewIdentityRepo(db), Profiles: repository.NewProfileRepo(db), AvatarDir: conf.Media.AvatarDir}, Ready: func(ctx context.Context) error {
-		sql, err := db.DB()
-		if err != nil {
-			return err
-		}
-		if err = sql.PingContext(ctx); err != nil {
-			return err
-		}
-		return redis.Ping(ctx).Err()
-	}}
+	deps := Dependency{
+		ChatSvc:     service.ChatSvc{Repo: repository.ChatRepo{DB: db}},
+		MeetupSvc:   service.MeetupSvc{Repo: repository.MeetupRepo{DB: db}, Dir: filepath.Join(conf.Media.AvatarDir, "meetups")},
+		IdentitySvc: svc,
+		ProfileSvc:  &service.ProfileSvc{Users: repository.NewIdentityRepo(db), Profiles: repository.NewProfileRepo(db), AvatarDir: conf.Media.AvatarDir},
+		Ready: func(ctx context.Context) error {
+			sql, err := db.DB()
+			if err != nil {
+				return err
+			}
+			if err = sql.PingContext(ctx); err != nil {
+				return err
+			}
+			return redis.Ping(ctx).Err()
+		},
+	}
 	r := gin.New()
 	r.ContextWithFallback = true
 	_ = r.SetTrustedProxies(nil)

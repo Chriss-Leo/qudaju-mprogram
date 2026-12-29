@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { onHide, onShow } from "@dcloudio/uni-app";
 import { onMounted, onUnmounted, ref } from "vue";
-import { unreadCount } from "../stores/meetups";
+import { useUnread } from "../stores/chat";
+const unreadCount = useUnread();
 import { ensureLogin } from "../utils/auth-navigation";
 import { isAuthenticated } from "../stores/auth";
 type TabName = "home" | "discover" | "orders" | "profile";

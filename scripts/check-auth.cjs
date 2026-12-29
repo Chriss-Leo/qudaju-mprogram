@@ -43,7 +43,7 @@ const cache = () => storage.set(key, { accessToken: token, expiresAt: Date.now()
   await auth.logout(); assert.equal(auth.isAuthenticated.value, false);
   cache(); assert.equal(await auth.restoreAuth(), true);
   const groups = load('src/mocks/group-cards.ts', {});
-  const meetups = load('src/stores/meetups.ts', { vue, '../mocks/group-cards': groups, './auth': auth });
+  const meetups = load('src/stores/meetups.ts', { vue, '../mocks/group-cards': groups, './auth': auth, './online': { online: {} } });
   assert.equal(meetups.meetupState.registrations.length, 0);
   assert.equal(meetups.getGroup('my-game'), undefined);
   meetups.applyToGroup('outdoor-01', 'hello');

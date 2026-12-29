@@ -3,32 +3,55 @@ import { computed, nextTick, ref, watch } from "vue";
 import { useFlowId } from "../../utils/use-flow-id";
 import FlowShell from "../../components/FlowShell.vue";
 import FlowAvatar from "../../components/FlowAvatar.vue";
-import ActivityContext from "../../components/ActivityContext.vue";
+import { useConversation, act, timestamp } from "../../stores/chat";
 import UiIcon from "../../components/UiIcon.vue";
-import { canChat, me, meetupState, people, sendMessage } from "../../stores/meetups";
+import { authState } from "../../stores/auth";
 import { flowError, openFlow } from "../../utils/flow-navigation";
 const id = useFlowId("chat"); const draft = ref(""); const scrollTo = ref("");
-const invitation = computed(() => meetupState.invitations.find(i => i.id === id.value && (i.from === me.id || i.to === me.id)));
-const peer = computed(() => invitation.value ? people[invitation.value.from === me.id ? invitation.value.to : invitation.value.from] : undefined);
+const { thread: invitation, peer, messages, older, history, refresh, loading, error, safety } = useConversation(id, true);
 const accepted = computed(() => invitation.value?.status === "accepted");
-const enabled = computed(() => canChat(invitation.value));
-const messages = computed(() => accepted.value ? meetupState.messages.filter(m => m.invitationId === id.value) : []);
-watch(id, () => { draft.value = ""; });
-watch(() => messages.value.length, async () => { scrollTo.value = ""; await nextTick(); scrollTo.value = "chat-bottom"; }, { immediate: true });
-function send() { try { if (!enabled.value) return; sendMessage(id.value, draft.value); draft.value = ""; } catch (error) { flowError(error); } }
-function time(value: number) { const date = new Date(value); return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`; }
+const enabled = computed(() => accepted.value && !invitation.value?.closed);
+const me = computed(() => {
+  const u = authState.session?.user;
+  return u && { id: u.id, nickname: u.nickname, avatar: u.avatarUrl };
+});
+const sending = ref(false);
+let retry: { text: string; clientId: string } | undefined;
+watch([id, () => me.value?.id], () => { draft.value = ""; retry = undefined; });
+watch(() => messages.value[messages.value.length - 1]?.id, async () => {
+  scrollTo.value = "";
+  await nextTick();
+  scrollTo.value = "chat-bottom";
+});
+async function send() {
+  const text = draft.value.trim();
+  if (!text || !enabled.value || sending.value) return;
+  sending.value = true;
+  if (retry?.text !== text) retry = { text, clientId: Date.now().toString(36) + "-" + Math.random().toString(36).slice(2) };
+  try {
+    await act(id.value, "send", retry);
+    if (draft.value.trim() === text) draft.value = "";
+    retry = undefined;
+  } catch (e) { flowError(e); }
+  finally { sending.value = false; await refresh(); }
+}
 </script>
 <template>
   <FlowShell :title="peer?.nickname || '聊天'" fallback="/pages/messages/index" :scroll-to="scrollTo">
-    <template v-if="invitation && accepted" #top><view class="chat-context"><ActivityContext :group-id="invitation.groupId" :label="enabled ? '查看局' : '聊天已关闭'" /></view></template>
+    <template v-if="invitation && accepted" #top><view class="chat-context flow-row">
+      <view class="flow-copy" @tap="openFlow('service-detail', invitation.groupId)"><text class="flow-muted">关联活动 ›</text><text class="flow-name">{{ invitation.title }}</text></view>
+      <button class="flow-button flow-button--muted" @tap="safety">举报或拉黑</button>
+    </view></template>
     <view v-if="invitation && accepted" class="chat-body">
-      <text class="chat-system">已接受聊天邀请</text>
-      <view v-for="message in messages" :key="message.id" class="chat-message" :class="{ 'chat-message--mine': message.sender === me.id }"><FlowAvatar :person="people[message.sender]" /><view class="chat-message__copy"><text class="chat-bubble">{{ message.text }}</text><text class="chat-time">{{ time(message.time) }}</text></view></view>
+      <button v-if="error" class="flow-button" @tap="refresh">{{ error }} · 重试</button>
+      <button v-if="older" class="flow-button" @tap="history">查看更早消息</button>
+      <text v-else class="chat-system">已接受聊天邀请</text>
+      <view v-for="message in messages" :key="message.id" class="chat-message" :class="{ 'chat-message--mine': message.mine }"><FlowAvatar :person="message.mine ? me : peer" /><view class="chat-message__copy"><text class="chat-bubble">{{ message.text }}</text><text class="chat-time">{{ timestamp(message.createdAt) }}</text></view></view>
       <text v-if="!messages.length" class="chat-system">围绕本局的安排，开始交流吧。</text>
-      <text v-if="!enabled" class="chat-system">本局或报名关系已结束，聊天已关闭</text><view id="chat-bottom" />
+      <text v-if="!enabled" class="chat-system">聊天已关闭</text><view id="chat-bottom" />
     </view>
-    <view v-else class="flow-empty"><text>{{ invitation ? '聊天尚未开启' : '未找到这段会话' }}</text><text>接受邀请后才可以查看和发送消息。</text><view v-if="invitation?.to === me.id && invitation.status === 'pending'" class="flow-actions"><button class="flow-button" @tap="openFlow('chat-invitation', id)">查看邀请</button></view></view>
-    <template #footer><view v-if="enabled" class="chat-composer"><input v-model="draft" class="chat-input" placeholder="输入消息" :maxlength="500" confirm-type="send" :cursor-spacing="24" @confirm="send" /><button class="flow-button action-accent chat-send" :disabled="!draft.trim()" @tap="send">发送</button></view><view v-else class="chat-closed"><UiIcon name="lock" tone="muted" /><text>{{ accepted ? '聊天已关闭，历史消息仍可查看' : '接受邀请后开启聊天' }}</text></view></template>
+    <view v-else class="flow-empty"><text>{{ error || (invitation ? '聊天尚未开启' : loading ? '正在加载' : '未找到这段会话') }}</text><text>接受邀请后才可以查看和发送消息。</text><view v-if="invitation?.incoming && invitation.status === 'pending'" class="flow-actions"><button class="flow-button" @tap="openFlow('chat-invitation', id)">查看邀请</button></view></view>
+    <template #footer><view v-if="enabled" class="chat-composer"><input v-model="draft" class="chat-input" placeholder="输入消息" :maxlength="500" confirm-type="send" :cursor-spacing="24" @confirm="send" /><button class="flow-button action-accent chat-send" :disabled="sending || !draft.trim()" @tap="send">发送</button></view><view v-else class="chat-closed"><UiIcon name="lock" tone="muted" /><text>{{ accepted ? '聊天已关闭，历史消息仍可查看' : '接受邀请后开启聊天' }}</text></view></template>
   </FlowShell>
 </template>
 <style scoped lang="scss">

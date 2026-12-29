@@ -77,6 +77,14 @@ func RegisterMdl(r *gin.Engine, origins []string) {
 	r.Use(UnKnowErrorHandler())
 	r.Use(func(c *gin.Context) {
 		limit := int64(4096)
+		if c.Request.Method == http.MethodPost {
+			switch c.FullPath() {
+			case "/v1" + api.MeetupUpload:
+				limit = 11 << 20
+			case "/v1" + api.Meetups, "/v1" + api.Meetup:
+				limit = 64 << 10
+			}
+		}
 		if c.Request.Method == http.MethodPost && c.Request.URL.Path == "/v1"+api.AuthProfile {
 			limit = 3 << 20
 		}

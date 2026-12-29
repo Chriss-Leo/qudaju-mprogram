@@ -7,6 +7,7 @@ require (
 	github.com/gin-gonic/gin v1.11.0
 	github.com/go-redis/redis/v8 v8.11.5
 	github.com/sirupsen/logrus v1.9.3
+	golang.org/x/image v0.23.0
 	gorm.io/gorm v1.31.1
 )
 

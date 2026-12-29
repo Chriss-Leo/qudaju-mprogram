@@ -6,7 +6,7 @@ const props = defineProps<{ groupId: string; label?: string }>();
 const group = computed(() => getGroup(props.groupId));
 const failed = ref(false); watch(() => props.groupId, () => { failed.value = false; });
 </script>
-<template><button v-if="group" class="activity-context" @tap="openFlow('service-detail', groupId)"><image v-if="!failed" :src="group.photos[0]" mode="aspectFill" @error="failed = true" /><view v-else class="activity-context__placeholder">{{ group.category }}</view><view class="activity-context__copy"><text>{{ group.title }}</text><text>{{ group.time }} · {{ group.area }}</text></view><text v-if="label" class="activity-context__label">{{ label }}</text></button></template>
+<template><button v-if="group" class="activity-context" @tap="openFlow('service-detail', groupId)"><image v-if="group.photos.length && !failed" :src="group.photos[0]" mode="aspectFill" @error="failed = true" /><view v-else class="activity-context__placeholder">{{ group.category }}</view><view class="activity-context__copy"><text>{{ group.title }}</text><text>{{ group.time }} · {{ group.area }}</text></view><text v-if="label" class="activity-context__label">{{ label }}</text></button></template>
 <style scoped lang="scss">
 .activity-context { display: flex; align-items: center; gap: 18rpx; width: 100%; margin: 0; padding: 20rpx; border-radius: $radius-v24rpx; background: $color-card; color: $color-text; text-align: left; }
 .activity-context image, .activity-context__placeholder { flex: 0 0 96rpx; width: 96rpx; height: 96rpx; border-radius: $radius-v16rpx; }

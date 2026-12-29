@@ -6,7 +6,9 @@ import BottomSheet from "../../components/BottomSheet.vue";
 import UiIcon from "../../components/UiIcon.vue";
 import { authState } from "../../stores/auth";
 import { categories, emptyForm, timeError, locationError, countError, signupError, contentError, library, saveLocal, removeImage } from "../../stores/publish";
-import { flowBack } from "../../utils/flow-navigation";
+import { fetchPost, publishPost, isRemote, media, type Post } from "../../stores/online";
+import { clearPublishedDraft } from "../../stores/publish";
+import { flowBack, flowError } from "../../utils/flow-navigation";
 import { withNativeLoading } from "../../utils/loading";
 
 const titles = { edit: "发布组局", signup: "报名设置", preview: "组局预览", done: "发布结果", detail: "本机组局" };
@@ -14,6 +16,9 @@ type Step = keyof typeof titles;
 const step = ref<Step>("edit");
 const f = ref(emptyForm());
 const busy = ref(false);
+const original = ref<Post>();
+const postedId = ref("");
+const requestId = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2);
 const user = computed(() => authState.session?.user);
 const categoryList = Object.keys(categories);
 const now = new Date();
@@ -41,12 +46,25 @@ onUnload(() => { if (!busy.value) pending.forEach(removeImage); });
 function toast(title: string) { uni.showToast({ title, icon: "none" }); }
 onLoad(options => {
   const id = options?.id;
-  watch(() => user.value?.id, uid => {
+  watch(() => user.value?.id, async uid => {
     sheet.value = null;
+    original.value = undefined;
+    postedId.value = "";
     f.value = emptyForm();
     if (!uid) return;
     const data = library(uid);
-    if (id) {
+    if (id && isRemote(id)) {
+      busy.value = true;
+      try {
+        const post = await fetchPost(id);
+        if (!post.own || post.cancelled || post.ended) throw Error("无法编辑该活动");
+        original.value = post;
+        const { title, body, category, tags, start, end, deadline, area, meeting, review, usage } = post;
+        f.value = { title, body, category, tags, start, end, deadline, area, meeting, review, usage,
+          pictures: post.pictures.map(media), count: String(post.capacity), paid: post.feeCents > 0, price: String(post.feeCents / 100) };
+      } catch (e) { flowError(e); flowBack(); }
+      finally { busy.value = false; }
+    } else if (id) {
       const post = data.posts.find(item => item.id === id);
       if (!post) { toast("找不到本机记录"); flowBack(); return; }
       f.value = post;
@@ -79,6 +97,10 @@ function back() {
     return;
   }
   if (baseline === JSON.stringify(f.value)) return flowBack("/pages/index/index");
+  if (original.value) {
+    uni.showModal({ title: "放弃本次修改？", success: r => { if (r.confirm) flowBack(); } });
+    return;
+  }
   uni.showActionSheet({ itemList: ["保存草稿并退出", "放弃本次更改"], success: r => {
     if (r.tapIndex === 0) void save(false, true);
     else flowBack("/pages/index/index");
@@ -170,18 +192,22 @@ async function save(publish: boolean, exit = false) {
   if (!uid || busy.value || (publish && !valid())) return;
   busy.value = true;
   try {
-    await withNativeLoading("正在保存", () => saveLocal(uid, f.value, publish, pending));
+    if (publish) {
+      const result = await withNativeLoading("正在提交", () => publishPost(f.value, requestId, original.value));
+      postedId.value = result.id;
+      if (!original.value) {
+        try { clearPublishedDraft(uid); } catch { toast("发布成功，本机草稿清理失败"); }
+      }
+    } else await withNativeLoading("正在保存", () => saveLocal(uid, f.value, false, pending));
     baseline = JSON.stringify(f.value);
     if (publish) step.value = "done";
     else { toast("草稿已保存在本机"); if (exit) flowBack("/pages/index/index"); }
-  } catch {
-    toast("本机保存失败，请检查剩余空间或减少图片后重试");
+  } catch (e) {
+    if (publish) flowError(e); else toast("本机保存失败，请检查剩余空间或减少图片后重试");
   } finally { busy.value = false; }
 }
 function hosted() { uni.redirectTo({ url: "/pages/my-hosted/index" }); }
-function sharePreview() {
-  uni.showModal({ title: "分享预览 · 仅本机可见", content: [f.value.title, period.value, f.value.area, fee.value].join("\n"), showCancel: false });
-}
+function viewPublished() { uni.redirectTo({ url: "/pages/service-detail/index?id=" + postedId.value }); }
 </script>
 
 <template>
@@ -215,7 +241,7 @@ function sharePreview() {
           <UiIcon :name="row.icon" /><text>{{ row.label }}</text><text class="value">{{ row.value }}</text>
           <image class="arrow" src="/static/ui-icons/chevron-muted.svg" />
         </button>
-        <text class="flow-muted">草稿和发布记录仅保存在本机，其他人不可见。</text>
+        <text class="flow-muted">{{ original ? '已有有效报名或申请时无法修改活动。' : '草稿仅保存在本机，确认发布后活动将公开。' }}</text>
         <BottomSheet :visible="!!sheet" :title="sheet ? sheetTitles[sheet] : ''" @close="back">
           <template v-if="sheet === 'time'">
             <view v-for="item in dates" :key="item.key">
@@ -266,13 +292,13 @@ function sharePreview() {
           <text class="heading">费用用途及包含内容</text>
           <input v-model="f.usage" class="field" placeholder="例如：场地费及一杯咖啡" />
         </template>
-        <text class="flow-muted">{{ f.paid ? (f.review ? '审核通过后付款，' : '') + '付款成功才占名额。本机演示不会收款。' : f.review ? '审核通过后占用名额。' : '报名成功后占用名额。' }}</text>
+        <text class="flow-muted">{{ f.paid ? (f.review ? '审核通过后付款，' : '') + '付款成功才占名额。暂未接入支付。' : f.review ? '审核通过后占用名额。' : '报名成功后占用名额。' }}</text>
       </template>
 
       <view v-else-if="step === 'done'" class="done">
         <view class="mark"><UiIcon name="check" /></view>
-        <text class="title">已发布到本机</text>
-        <text class="flow-muted">可在「我发起的」中查看，尚未公开或发送邀请。</text>
+        <text class="title">{{ original ? '活动已更新' : '组局发布成功' }}</text>
+        <text class="flow-muted">可在「我发起的」中管理活动和报名。</text>
         <view class="ticket">
           <image v-if="f.pictures.length" :src="f.pictures[0]" mode="aspectFill" />
           <view class="flow-copy"><text class="flow-name">{{ f.title }}</text><text class="flow-muted">{{ period }}</text><text class="flow-muted">{{ f.area }}</text></view>
@@ -300,19 +326,19 @@ function sharePreview() {
     </view>
 
     <template #footer>
-      <text v-if="step === 'preview'" class="flow-muted warning">本机演示，不会公开发布或收款</text>
+      <text v-if="step === 'preview'" class="flow-muted warning">{{ f.paid ? '活动将公开，暂不支持在线付款。' : '活动将公开，集合细节按报名规则展示。' }}</text>
       <view class="actions">
         <template v-if="step === 'edit'">
-          <button class="secondary" :disabled="busy" @tap="save(false)">存草稿</button>
+          <button v-if="!original" class="secondary" :disabled="busy" @tap="save(false)">存草稿</button>
           <button class="action-accent" :disabled="busy" @tap="valid() && (step='preview')">预览组局</button>
         </template>
         <template v-else-if="step === 'preview'">
           <button class="secondary" :disabled="busy" @tap="back">继续编辑</button>
-          <button class="action-accent" :disabled="busy" @tap="save(true)">确认发布</button>
+          <button class="action-accent" :disabled="busy" @tap="save(true)">{{ original ? '确认修改' : '确认发布' }}</button>
         </template>
         <template v-else-if="step === 'done'">
           <button class="secondary" @tap="hosted">我发起的</button>
-          <button class="action-accent" @tap="sharePreview">分享预览</button>
+          <button class="action-accent" @tap="viewPublished">查看活动</button>
         </template>
         <button v-else-if="step === 'detail'" class="secondary" @tap="back">返回</button>
         <button v-else class="action-accent" @tap="complete">完成</button>

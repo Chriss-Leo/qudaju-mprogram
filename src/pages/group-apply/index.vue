@@ -1,17 +1,54 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { usePosts, online, change, isRemote } from "../../stores/online";
+import { registrationView } from "../../utils/registration-view";
+import { computed, ref, watch } from "vue";
 import { useFlowId } from "../../utils/use-flow-id";
 import FlowShell from "../../components/FlowShell.vue";
 import ActivityContext from "../../components/ActivityContext.vue";
 import { applyToGroup, getGroup } from "../../stores/meetups";
 import { flowError } from "../../utils/flow-navigation";
 const id = useFlowId("group-apply"); const note = ref(""); const submitting = ref(false);
+const { loading, error } = usePosts("", id);
+const post = computed(() => online[id.value]);
 const group = computed(() => getGroup(id.value));
-function submit() { if (submitting.value) return; submitting.value = true; try { applyToGroup(id.value, note.value); uni.redirectTo({ url: "/pages/my-registrations/index" }); } catch (error) { flowError(error); } finally { submitting.value = false; } }
+const info = computed(() => group.value && registrationView(group.value));
+watch(id, () => { note.value = ""; });
+async function submit() { if (submitting.value) return; submitting.value = true; try {
+  if (isRemote(id.value)) await change(id.value,"apply",{note:note.value});
+  else applyToGroup(id.value, note.value); uni.redirectTo({ url: "/pages/my-registrations/index" }); } catch (error) { flowError(error); } finally { submitting.value = false; } }
 </script>
-<template><FlowShell title="报名加入" fallback="/pages/groups/index"><view v-if="group" class="flow-content"><ActivityContext :group-id="id" /><view class="apply-copy"><text class="flow-name">留一句话，让局主认识你</text><text class="flow-muted">选填，可写兴趣、经验或参加活动的期待。</text><textarea v-model="note" class="apply-note" :maxlength="120" placeholder="例如：我是新手，想一起学玩。" /><text class="flow-muted">{{ note.length }} / 120</text></view><view class="flow-notice">{{ group.admission === '局主审核' ? group.fund ? '审核通过后付款，付款完成才占正式名额。' : '局主审核通过后，占正式名额。' : group.fund ? '付款完成才占正式名额。' : '提交报名后直接加入，占正式名额。' }}</view><text class="flow-muted apply-local">报名在本地保存，当前不会发起真实申请或收款。</text></view><view v-else class="flow-empty"><text>未找到这个活动</text><text>返回列表，选择其他同城活动。</text></view><template v-if="group" #footer><button class="flow-button action-accent" :disabled="submitting" @tap="submit">{{ group.admission === '局主审核' ? '提交报名申请' : '确认报名' }}</button></template></FlowShell></template>
+<template>
+  <FlowShell title="确认报名" fallback="/pages/groups/index">
+    <view v-if="group" class="flow-content">
+      <ActivityContext :group-id="id" />
+      <view class="apply-copy">
+        <view class="apply-summary">
+          <text class="flow-name">{{ group.fund ? '活动基金' : '活动费用' }}</text>
+          <text class="flow-name">{{ group.fund ? '¥' + group.fund + ' / 人' : '免费' }}</text>
+        </view>
+        <text v-if="group.fund" class="flow-muted">{{ post?.usage || '此示例未提供基金用途和包含项目。' }}</text>
+        <text class="flow-muted">{{ info?.rule }}</text>
+      </view>
+      <view class="apply-copy">
+        <text class="flow-name">给局主留言（选填）</text>
+        <textarea v-model="note" class="apply-note" :maxlength="120" placeholder="可以说说你的兴趣、经验或期待" />
+        <text class="flow-muted apply-count">{{ note.length }} / 120</text>
+      </view>
+    </view>
+    <view v-else class="flow-empty"><text>{{ loading ? '加载中' : error || '未找到这个活动' }}</text><text>返回列表，选择其他同城活动。</text></view>
+    <template v-if="group" #footer>
+      <text v-if="post" class="flow-muted apply-local">{{ post.feeCents ? '将提交真实报名，暂不支持在线付款。' : '确认后将向局主提交报名信息。' }}</text>
+      <text v-else class="flow-muted apply-local">仅在本机演示，不会发送真实申请或扣款。</text>
+      <button class="flow-button action-accent" :disabled="submitting || loading || post?.closed || post?.own" @tap="submit">
+        {{ group.admission === '局主审核' ? '提交报名申请' : group.fund ? '提交报名，待付款' : '确认加入' }}
+      </button>
+    </template>
+  </FlowShell>
+</template>
 <style scoped lang="scss">
 .apply-copy { margin: 40rpx 0; }
 .apply-note { box-sizing: border-box; width: 100%; height: 240rpx; margin-top: 24rpx; padding: 24rpx; color: $color-text; background: $color-input; border-radius: $radius-v24rpx; font-size: $font-size-v28rpx; line-height: $line-height-v1p6; }
-.apply-local { margin-top: 24rpx; }
+.apply-summary { display: flex; justify-content: space-between; }
+.apply-count { text-align: right; }
+.apply-local { margin: 0 0 16rpx; text-align: center; }
 </style>

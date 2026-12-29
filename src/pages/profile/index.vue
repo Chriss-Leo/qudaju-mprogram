@@ -8,6 +8,7 @@ import UiIcon from "../../components/UiIcon.vue";
 import { openFlow } from "../../utils/flow-navigation";
 import AuthBoundary from "../../components/AuthBoundary.vue";
 import WeChatProfileSheet from "../../components/WeChatProfileSheet.vue";
+import { unreadCount } from "../../stores/chat";
 import { authState, logout } from "../../stores/auth";
 import { flowError } from "../../utils/flow-navigation";
 
@@ -29,7 +30,7 @@ onShow(() => { avatarFailed.value = false; uni.setNavigationBarColor({ frontColo
          STORY: identity, participation, creation, utilities. FIRST VIEWPORT: blue back card, curved white intro, clear action rows.
          FORM: User-approved A, 2026-10-13, .impeccable/mocks/A-profile-detail.png.
          FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, and DESIGN.md -->
-    <SurfaceHeader title="我的" messages @messages="pending('消息')" />
+    <SurfaceHeader title="我的" messages :unread="unreadCount > 0" @messages="pending('消息')" />
     <view class="profile-body">
       <view class="identity-card">
         <view class="identity-card__back">

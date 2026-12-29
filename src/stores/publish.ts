@@ -95,3 +95,12 @@ export async function saveLocal(user: string, form: Form, publish: boolean, pend
   }
   pending.clear();
 }
+
+// Only discard the local draft after the server has committed the new activity.
+export function clearPublishedDraft(user: string) {
+  const data = library(user);
+  const pictures = data.draft?.pictures || [];
+  delete data.draft;
+  uni.setStorageSync(key(user), data);
+  pictures.forEach(removeImage);
+}

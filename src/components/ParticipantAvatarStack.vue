@@ -8,7 +8,7 @@ const failed = ref<Record<string, boolean>>({});
 </script>
 
 <template>
-  <view class="avatar-stack" :class="{ 'avatar-stack--compact': compact }" role="img" :aria-label="`${total}位已正式报名的示例用户`">
+  <view class="avatar-stack" :class="{ 'avatar-stack--compact': compact }" role="img" :aria-label="`${total}位已正式报名的用户`">
     <view v-for="person in visible" :key="person.id" class="avatar-stack__portrait">
       <image v-if="person.avatar && !failed[person.avatar]" :src="person.avatar" mode="aspectFill" aria-hidden="true" @error="failed[person.avatar] = true" />
       <text v-else>{{ person.nickname.slice(0, 1) }}</text>

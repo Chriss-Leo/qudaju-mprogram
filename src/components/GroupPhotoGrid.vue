@@ -3,7 +3,7 @@ import { computed, ref } from "vue";
 const props = defineProps<{ photos: string[]; label: string }>();
 const visible = computed(() => props.photos.slice(0, 3));
 const failed = ref<Record<string, boolean>>({});
-function preview(photo: string) { uni.previewImage({ urls: props.photos.slice(0, 3), current: photo }); }
+function preview(photo: string) { uni.previewImage({ urls: props.photos, current: photo }); }
 </script>
 
 <template>

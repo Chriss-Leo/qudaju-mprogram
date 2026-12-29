@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from "vue";
 import { onLoad, onShow, onResize } from "@dcloudio/uni-app";
+import { usePosts, online } from "../../stores/online";
 import { theme } from "../../theme";
+import { registrationView } from "../../utils/registration-view";
 import { getGroup, myRegistration, isMyHost, statusLabel, meetupState } from "../../stores/meetups";
 import { openFlow } from "../../utils/flow-navigation";
 import { ensureLogin } from "../../utils/auth-navigation";
@@ -10,16 +12,20 @@ import UiIcon from "../../components/UiIcon.vue";
 import GroupPhotoGrid from "../../components/GroupPhotoGrid.vue";
 import ParticipantAvatarStack from "../../components/ParticipantAvatarStack.vue";
 
-const groupId = ref("game-01");
+const groupId = ref("");
+const { loading, error } = usePosts("", groupId);
+const post = computed(() => online[groupId.value]);
 const viewportHeight = ref(uni.getWindowInfo().windowHeight);
 onResize(({ size }) => { if (size) viewportHeight.value = size.windowHeight; });
 const imageFailed = ref(false);
 const hostFailed = ref(false);
 const group = computed(() => getGroup(groupId.value));
 const registration = computed(() => myRegistration(groupId.value));
-const closed = computed(() => meetupState.ended.includes(groupId.value));
+const closed = computed(() => post.value?.closed || meetupState.ended.includes(groupId.value));
 const own = computed(() => isMyHost(groupId.value));
-const applicationLabel = computed(() => own.value ? '管理报名成员' : closed.value ? '活动已结束' : registration.value && ['review','payment'].includes(registration.value.status) ? statusLabel[registration.value.status] : group.value?.isJoinedByMe ? '已报名' : group.value?.admission === '局主审核' ? '申请加入' : '报名加入');
+const full = computed(() => !!group.value && group.value.joined >= group.value.capacity && !own.value &&
+  !["review", "payment", "joined", "ongoing"].includes(registration.value?.status || ""));
+const applicationLabel = computed(() => own.value ? '管理报名成员' : closed.value ? (post.value?.cancelled ? '已取消' : post.value && !post.value.ended ? '报名截止' : '活动已结束') : full.value ? '名额已满' : registration.value && ['review','payment'].includes(registration.value.status) ? statusLabel[registration.value.status] : group.value?.isJoinedByMe ? '已报名' : group.value?.admission === '局主审核' ? '申请加入' : '报名加入');
 const tags: Record<string, string[]> = { 桌游: ["轻策略", "新手友好"], 陪拍: ["城市漫步", "互拍"], 向导: ["街区漫步", "城市故事"], 户外: ["轻徒步", "慢节奏"] };
 const facts = computed(() => group.value ? [
   { key: "time", value: group.value.time, label: "活动时间" },
@@ -32,25 +38,18 @@ const steps = computed(() => {
   const paid = group.value.fund > 0;
   return [
     { icon: "info", title: reviewed ? "提交申请" : "提交报名", description: reviewed ? "局主审核报名信息" : "无需局主审核" },
-    ...(reviewed ? [{ icon: "people", title: "审核通过", description: paid ? "等待付款，尚未占正式名额" : "正式占名额，可查看集合细节" }] : []),
-    ...(paid ? [{ icon: "wallet", title: "完成付款", description: "正式占名额，可查看集合细节" }] : !reviewed ? [{ icon: "people", title: "报名成功", description: "正式占名额，可查看集合细节" }] : []),
+    ...(reviewed ? [{ icon: "people", title: "审核通过", description: paid ? "可查看集合细节，尚未占名额" : "正式占名额，可查看集合细节" }] : []),
+    ...(paid ? [{ icon: "wallet", title: "完成付款", description: reviewed ? "正式占名额" : "正式占名额，可查看集合细节" }] : !reviewed ? [{ icon: "people", title: "报名成功", description: "正式占名额，可查看集合细节" }] : []),
   ];
 });
-const rule = computed(() => {
-  if (!group.value) return "";
-  const paid = group.value.fund > 0;
-  if (group.value.admission === "局主审核") return paid
-    ? "局主审核通过后付款，付款完成才占正式名额。通过后可查看集合细节。"
-    : "提交申请后，局主会进行审核。通过后占正式名额，并可查看集合细节。";
-  return paid ? "付款完成后占正式名额，报名成功后可查看集合细节。" : "报名成功后占正式名额，并可查看集合细节。";
-});
+const info = computed(() => group.value && registrationView(group.value, closed.value ? "ended" : registration.value?.status));
 onLoad(query => { if (query?.id) groupId.value = query.id; imageFailed.value = false; hostFailed.value = false; });
 // H5 reuses the route component when only the query changes (including history).
 // #ifdef H5
 function syncQuery() {
   const hash = window.location.hash;
   if (!hash.startsWith("#/pages/service-detail/index")) return;
-  groupId.value = new URLSearchParams(hash.split("?")[1] || "").get("id") || "game-01";
+  groupId.value = new URLSearchParams(hash.split("?")[1] || "").get("id") || "";
   imageFailed.value = false;
   hostFailed.value = false;
 }
@@ -59,8 +58,9 @@ onUnmounted(() => window.removeEventListener("hashchange", syncQuery));
 // #endif
 onShow(() => { uni.setNavigationBarColor({ frontColor: "#000000", backgroundColor: theme.colors.white }); });
 function back() { uni.navigateBack({ fail: () => uni.redirectTo({ url: "/pages/groups/index" }) }); }
-function preview() { const urls = group.value?.photos.slice(0, 3) || []; if (urls.length) uni.previewImage({ urls, current: urls[0] }); }
+function preview() { const urls = group.value?.photos || []; if (urls.length) uni.previewImage({ urls, current: urls[0] }); }
 function apply() {
+  if (full.value) return;
   if (!ensureLogin(`/pages/service-detail/index?id=${encodeURIComponent(groupId.value)}`)) return;
   if (own.value) openFlow('group-members', groupId.value);
   else if (registration.value && ['review','payment','joined','ongoing'].includes(registration.value.status)) openFlow('my-registrations');
@@ -74,16 +74,16 @@ function hostInfo() { uni.showToast({ title: "局主信息卡片尚未接入", i
     <SurfaceHeader title="组局详情" back @back="back" />
     <scroll-view class="detail-scroll" scroll-y :show-scrollbar="false">
     <view v-if="group" class="detail-content">
-      <button class="hero-button" aria-label="查看活动示例大图" @tap="preview">
+      <button v-if="group.photos.length" class="hero-button" aria-label="查看活动大图" @tap="preview">
         <image v-if="group.photos[0] && !imageFailed" class="detail-photo" :src="group.photos[0]" mode="aspectFill" @error="imageFailed = true" />
         <view v-else class="photo-error">图片暂时未能加载</view>
       </button>
       <view class="detail-panel">
       <text class="detail-title" :aria-label="group.title">{{ group.title }}</text>
-      <view class="detail-tags"><text>{{ group.category }}</text><text v-for="tag in tags[group.category] || []" :key="tag">{{ tag }}</text></view>
+      <view class="detail-tags"><text>{{ group.category }}</text><text v-for="tag in post?.tags || tags[group.category] || []" :key="tag">{{ tag }}</text></view>
       <view class="detail-facts">
       <button class="detail-host" @tap="hostInfo">
-        <image v-if="!hostFailed" class="detail-host__avatar" :src="group.hostAvatar" mode="aspectFill" :aria-label="`${group.host}示例头像`" @error="hostFailed = true" />
+        <image v-if="group.hostAvatar && !hostFailed" class="detail-host__avatar" :src="group.hostAvatar" mode="aspectFill" :aria-label="`${group.host}头像`" @error="hostFailed = true" />
         <view v-else class="detail-host__avatar detail-host__initial">{{ group.host.slice(0, 1) }}</view>
         <view class="detail-host__copy"><text>{{ group.host }}</text><text>发起人</text></view>
       </button>
@@ -94,19 +94,24 @@ function hostInfo() { uni.showToast({ title: "局主信息卡片尚未接入", i
         <view class="detail-enrolled__row"><ParticipantAvatarStack :participants="group.participants" :total="group.joined" /><view class="detail-enrolled__count"><view><text>{{ group.joined }}</text><text> / {{ group.capacity }} 人</text></view><text>{{ remaining ? `还剩 ${remaining} 个名额` : '名额已满' }}</text></view></view>
       </view>
       <view class="detail-about"><text class="detail-heading">活动介绍</text><text class="detail-description">{{ group.description }}</text><GroupPhotoGrid v-if="group.photos.length > 1" class="detail-about__photos" :photos="group.photos.slice(1)" :label="group.category" /></view>
-      <view class="detail-place"><text class="detail-heading">集合地点</text><view><UiIcon name="location" /><view><text>{{ group.area }}</text><text>正式报名成功后可查看集合细节</text></view></view></view>
-      <view class="detail-joining"><text class="detail-heading">加入方式</text><text class="detail-description">{{ rule }}</text><view class="detail-rule"><view v-for="step in steps" :key="step.title" class="detail-step"><view class="detail-step__icon"><UiIcon :name="step.icon" /></view><view><text>{{ step.title }}</text><text>{{ step.description }}</text></view></view></view></view>
-      <text class="detail-demo">活动、人物及图片均为示例，暂不开放真实报名。</text>
+      <view class="detail-place"><text class="detail-heading">集合地点</text><view><UiIcon name="location" /><view><text>{{ group.area }}</text><text>{{ post?.meeting || info?.meeting }}</text></view></view></view>
+      <view class="detail-joining"><text class="detail-heading">加入方式</text><text class="detail-description">{{ info?.rule }}</text><view class="detail-rule"><view v-for="step in steps" :key="step.title" class="detail-step"><view class="detail-step__icon"><UiIcon :name="step.icon" /></view><view><text>{{ step.title }}</text><text>{{ step.description }}</text></view></view></view></view>
+      <view v-if="post" class="detail-about">
+        <text class="detail-heading">活动安排</text>
+        <text class="detail-description">结束时间 {{ post.end }} · 报名截止 {{ post.deadline }}</text>
+        <text v-if="post.feeCents" class="detail-description">费用用途 {{ post.usage }}（暂不支持在线付款）</text>
+      </view>
+      <text v-else class="detail-demo">活动、人物及图片均为示例，暂不开放真实报名。</text>
       </view>
     </view>
-    <view v-else class="detail-empty"><text class="detail-heading">暂未找到这个局</text><text>返回列表，看看其他同城活动。</text><button @tap="back">返回列表</button></view>
+    <view v-else class="detail-empty"><text class="detail-heading">{{ loading ? '加载中' : error || '暂未找到这个局' }}</text><text>返回列表，看看其他同城活动。</text><button @tap="back">返回列表</button></view>
     </scroll-view>
     <view v-if="group" class="detail-actions">
       <view class="detail-price">
         <text class="detail-price__label">{{ group.fund ? '活动基金' : '活动费用' }}</text>
         <view class="detail-price__amount"><text v-if="group.fund" class="detail-price__unit">¥</text><text class="detail-price__value">{{ group.fund || '免费' }}</text><text v-if="group.fund" class="detail-price__unit">/ 人</text></view>
       </view>
-      <button class="detail-apply action-accent" :class="{ 'detail-apply--joined': group.isJoinedByMe || closed }" :disabled="closed && !own" @tap="apply"><text>{{ applicationLabel }}</text></button>
+      <button class="detail-apply action-accent" :class="{ 'detail-apply--joined': group.isJoinedByMe || closed || full }" :disabled="(closed && !own) || full" @tap="apply"><text>{{ applicationLabel }}</text></button>
     </view>
   </view>
 </template>

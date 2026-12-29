@@ -6,11 +6,12 @@ import AppTabBar from "../../components/AppTabBar.vue";
 import GroupFeedCard from "../../components/GroupFeedCard.vue";
 import { getGroup } from "../../stores/meetups";
 import BottomSheet from "../../components/BottomSheet.vue";
-import { services } from "../../mocks/services";
+import { usePosts } from "../../stores/online";
+const { items, loading, error, refresh } = usePosts();
 
 const locationVisible = ref(false);
 const filterVisible = ref(false);
-const currentArea = ref("静安");
+const currentArea = ref("上海");
 const currentCity = ref("上海");
 const selectedRegion = ref<string[]>(["上海市", "上海市", "静安区"]);
 const quickFilter = ref("全部");
@@ -24,7 +25,25 @@ const filterGroups = [
   { key: "time" as const, label: "时间", options: ["不限", "今天", "明天", "本周"] },
   { key: "admission" as const, label: "报名方式", options: ["不限", "局主审核", "直接加入"] },
 ];
-const areaApplied = ref(false);
+// 示例场次只提供星期和时刻，按设备本地时间匹配下一场。
+const now = ref(new Date());
+function matchesTime(time: string, filter: string) {
+  if (filter === "不限") return true;
+  if (/^\d{4}-/.test(time)) {
+    const start = new Date(time.replace(/-/g, "/"));
+    const today = new Date(now.value);
+    today.setHours(0,0,0,0);
+    const days = Math.floor((+start - +today) / 86400000);
+    return filter === "本周" ? days >= 0 && days + (today.getDay()+6)%7 < 7 : days === (filter === "今天" ? 0 : 1);
+  }
+  const match = /^周([一二三四五六日]) (\d{2}):(\d{2})$/.exec(time);
+  if (!match) return false;
+  const today = (now.value.getDay() + 6) % 7;
+  const day = "一二三四五六日".indexOf(match[1]);
+  let days = (day - today + 7) % 7;
+  if (!days && Number(match[2]) * 60 + Number(match[3]) < now.value.getHours() * 60 + now.value.getMinutes()) days = 7;
+  return filter === "本周" ? today + days < 7 : days === (filter === "今天" ? 0 : 1);
+}
 const hasSearchFilters = computed(() => Object.entries(appliedFilters.value).some(([key, value]) => key === "keyword" ? !!value.trim() : value !== "不限"));
 // #ifdef H5
 let previousBodyOverflow = "";
@@ -38,6 +57,7 @@ const windowInfo = uni.getWindowInfo();
 const pageHeight = ref(windowInfo.windowHeight);
 onResize(({ size }) => { if (size) pageHeight.value = size.windowHeight; });
 onShow(() => {
+  now.value = new Date();
   uni.setNavigationBarColor({ frontColor: "#000000", backgroundColor: theme.colors.white });
 });
 
@@ -57,27 +77,21 @@ const brandBarStyle = {
 const areas = ["全部区域", "徐汇区", "浦东新区", "黄浦区", "静安区", "长宁区", "闵行区", "普陀区"];
 
 const displayedServices = computed(() => {
-  const feedOrder = ["game-01", "photo-01", "outdoor-01", "city-guide-01", "guide-02"];
-  let result = [...services].sort((a, b) => feedOrder.indexOf(a.id) - feedOrder.indexOf(b.id));
+  const result = items.value.map(p => ({ id: p.id, tags: p.tags, distance: "" }));
   const filters = appliedFilters.value;
-  result = result.filter((item) => {
+  return result.filter((item) => {
     const group = getGroup(item.id)!;
     if (filters.type !== "不限" && group.category !== filters.type) return false;
     if (filters.fee === "免费" && group.fund !== 0) return false;
     if (filters.fee === "收费" && group.fund === 0) return false;
     if (filters.admission !== "不限" && group.admission !== filters.admission) return false;
-    if (filters.distance !== "不限" && parseFloat(item.distance) > parseFloat(filters.distance)) return false;
     const requestedTime = quickFilter.value === "本周" ? "本周" : filters.time;
-    if (requestedTime !== "不限" && !item.available.includes(requestedTime === "本周" ? "本周末" : requestedTime as "今天" | "明天")) return false;
+    if (!matchesTime(group.time, requestedTime)) return false;
     const keyword = filters.keyword.trim().toLowerCase();
     if (keyword && ![group.title, group.description, group.host, group.category, ...item.tags].join(" ").toLowerCase().includes(keyword)) return false;
-    const regions: Record<string, string> = { "game-01": "静安", "photo-01": "徐汇", "outdoor-01": "静安", "city-guide-01": "徐汇", "guide-02": "静安" };
-    if (areaApplied.value && currentCity.value !== "上海") return false;
-    if (areaApplied.value && currentArea.value !== "上海" && regions[item.id] !== currentArea.value) return false;
+    if (currentArea.value !== currentCity.value && !group.area.includes(currentArea.value)) return false;
     return true;
   });
-  if (quickFilter.value === "距离") result.sort((a, b) => parseFloat(a.distance) - parseFloat(b.distance));
-  return result;
 });
 
 function openSearch() {
@@ -89,7 +103,6 @@ function chooseArea(area: string) {
   currentCity.value = "上海";
   currentArea.value = area === "全部区域" ? "上海" : area.replace("区", "");
   selectedRegion.value = ["上海市", "上海市", area === "全部区域" ? "静安区" : area];
-  areaApplied.value = true;
   locationVisible.value = false;
 }
 function changeRegion(event: { detail: { value: string[] } }) {
@@ -98,18 +111,21 @@ function changeRegion(event: { detail: { value: string[] } }) {
   selectedRegion.value = [...value];
   currentCity.value = (value[1] || value[0]).replace(/市$/, "");
   currentArea.value = value[2].replace(/区$/, "");
-  areaApplied.value = true;
 }
 function selectQuick(value: string) {
+  if (value === "距离") { demo("尚未接入定位，暂时无法按距离排序"); return; }
+  now.value = new Date();
   quickFilter.value = value;
   if (value === "全部") appliedFilters.value = blankFilters();
 }
 function resetFilters() {
   appliedFilters.value = blankFilters();
   quickFilter.value = "全部";
-  areaApplied.value = false;
+  chooseArea("全部区域");
 }
 function applyFilters() {
+  if (draftFilters.value.distance !== "不限") { demo("尚未接入定位，请将距离设为不限"); return; }
+  now.value = new Date();
   appliedFilters.value = { ...draftFilters.value };
   quickFilter.value = "全部";
   filterVisible.value = false;
@@ -137,10 +153,13 @@ function demo(message: string) { uni.showToast({ title: message, icon: "none" })
     </view>
     </view>
     <scroll-view scroll-y class="groups-scroll">
-    <view v-if="displayedServices.length" class="group-feed">
+    <view v-if="error" class="empty-poster"><text>{{ error }}</text><button @tap="refresh">重新加载</button></view>
+    <view v-else-if="loading && !items.length" class="flow-empty">正在加载活动</view>
+    <view v-else-if="displayedServices.length" class="group-feed">
       <GroupFeedCard
         v-for="item in displayedServices"
         :key="item.id"
+        :group-id="item.id"
         :group="getGroup(item.id)!"
         :distance="item.distance"
         @open="openService(item.id)"
@@ -148,7 +167,7 @@ function demo(message: string) { uni.showToast({ title: message, icon: "none" })
     </view>
 
     <view v-else class="empty-poster">
-      <text>暂时没有匹配的活动</text><button @tap="resetFilters">回到推荐</button>
+      <text>暂时没有匹配的活动</text><button @tap="resetFilters">查看上海全城活动</button>
     </view>
     </scroll-view>
     </view>

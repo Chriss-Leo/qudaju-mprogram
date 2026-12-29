@@ -3,20 +3,26 @@ export interface AuthUser { id: string; nickname: string; avatarUrl: string }
 export interface LoginResult { accessToken: string; tokenType: "Bearer"; expiresIn: number; user: AuthUser }
 interface ResponseEntity<T> { code: string; msg: string; data: T; time: string }
 export class UnauthorizedError extends Error {}
-const messages: Record<string, string> = { wechat_login_failed: "微信登录失败，请重新尝试", wechat_phone_failed: "手机号验证失败，请重新授权；若持续失败，请检查小程序手机号能力配置", account_disabled: "账号不可用", "3100001": "请求参数异常", "3010107": "服务繁忙，请稍后重试", rate_limited: "请求过于频繁，请稍后重试" };
-async function request<T>(path: string, method: "GET" | "POST", token?: string, data?: object): Promise<T> {
+const messages: Record<string, string> = {
+  chat_invalid: "请检查消息内容", chat_closed: "邀请已处理或会话不可用", chat_failed: "消息服务暂不可用",
+  meetup_invalid: "请检查活动信息、时间和图片",
+  meetup_conflict: "活动已变化、已截止或名额已满，请刷新",
+  meetup_unavailable: "活动不存在或无权操作",
+  meetup_failed: "活动服务暂不可用",
+   wechat_login_failed: "微信登录失败，请重新尝试", wechat_phone_failed: "手机号验证失败，请重新授权；若持续失败，请检查小程序手机号能力配置", account_disabled: "账号不可用", "3100001": "请求参数异常", "3010107": "服务繁忙，请稍后重试", rate_limited: "请求过于频繁，请稍后重试" };
+export async function request<T>(path: string, method: "GET" | "POST", token?: string, data?: object): Promise<T> {
   const base = requireIdentityURL();
   return new Promise((resolve, reject) => uni.request({
     url: base + path, method, data, timeout: path === identityPaths.login ? 20000 : 12000,
     header: { "Content-Type": "application/json", "Accept-Language": "zh-CN", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     success(response) {
       if (response.statusCode === 401) { reject(new UnauthorizedError("登录已失效，请重新登录")); return; }
-      if (response.statusCode < 200 || response.statusCode >= 300) { reject(new Error(response.statusCode === 429 ? "请求过于频繁，请稍后重试" : "登录服务暂不可用")); return; }
+      if (response.statusCode < 200 || response.statusCode >= 300) { reject(new Error(response.statusCode === 429 ? "请求过于频繁，请稍后重试" : "服务暂不可用")); return; }
       const body = response.data as ResponseEntity<T>;
       if (!body || body.code !== "1000000") { reject(new Error(messages[body?.code] || "操作失败，请稍后重试")); return; }
       resolve(body.data);
     },
-    fail: () => reject(new Error("无法连接登录服务，请检查网络后重试")),
+    fail: () => reject(new Error("无法连接服务，请检查网络后重试")),
   }));
 }
 export function validUser(value: unknown): value is AuthUser {

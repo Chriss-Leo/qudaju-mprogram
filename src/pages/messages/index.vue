@@ -1,36 +1,53 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import FlowShell from "../../components/FlowShell.vue";
 import FlowAvatar from "../../components/FlowAvatar.vue";
 import UiIcon from "../../components/UiIcon.vue";
-import { getGroup, meetupState, me, people, relationshipActive } from "../../stores/meetups";
-import { openFlow } from "../../utils/flow-navigation";
-import { isAuthenticated } from "../../stores/auth";
-const tab = ref("邀请");
+import { useInbox, markNotices, person, timestamp } from "../../stores/chat";
+import { flowError, openFlow } from "../../utils/flow-navigation";
+import { onShow, onHide } from "@dcloudio/uni-app";
+const tab = ref("聊天");
 const tabs = ["聊天", "通知", "邀请"];
-const invites = computed(() => meetupState.invitations.filter(i => i.to === me.id).slice().reverse());
-const chats = computed(() => meetupState.invitations.filter(i => (i.to === me.id || i.from === me.id) && i.status === "accepted"));
-function select(value: string) { tab.value = value; if (value === "通知" && isAuthenticated.value) meetupState.notificationsRead = true; }
-function peer(id: string) { const i = meetupState.invitations.find(i => i.id === id)!; return people[i.from === me.id ? i.to : i.from]; }
-function lastMessage(id: string) { return meetupState.messages.filter(m => m.invitationId === id).slice(-1)[0]?.text || "聊天邀请已接受，可以开始交流。"; }
+const { inbox, refresh, error, loading } = useInbox();
+const invites = computed(() => inbox.value.threads.filter(t => t.incoming));
+const chats = computed(() => inbox.value.threads.filter(t => t.status === "accepted"));
+const dots = computed<Record<string,boolean>>(() => ({
+  聊天: chats.value.some(t => t.unread > 0),
+  通知: inbox.value.notices.some(n => !n.seen),
+  邀请: invites.value.some(t => !t.seen && t.status === "pending" && !t.closed),
+}));
+const visible = ref(false);
+onShow(() => { visible.value = true; });
+onHide(() => { visible.value = false; });
+watch([tab, inbox, visible], () => {
+  if (tab.value === "通知" && visible.value) markNotices().catch(flowError);
+});
 </script>
 <template>
   <FlowShell title="消息">
-    <template #top><view class="flow-tabs"><button v-for="item in tabs" :key="item" class="flow-tab" :class="{ 'flow-tab--active': tab === item }" @tap="select(item)">{{ item }}<text v-if="item === '邀请' && invites.some(i => !i.read && i.status === 'pending' && relationshipActive(i))" class="message-dot" /></button></view></template>
+    <template #top><view class="flow-tabs"><button v-for="item in tabs" :key="item" class="flow-tab" :class="{ 'flow-tab--active': tab === item }" @tap="tab = item">{{ item }}<text v-if="dots[item]" class="message-dot" /></button></view></template>
     <view class="flow-content">
-      <template v-if="tab === '邀请'">
+      <button v-if="error" class="flow-button" @tap="refresh">{{ error }} · 重试</button>
+      <view v-else-if="loading && !inbox.threads.length && !inbox.notices.length" class="flow-empty">正在加载消息</view>
+      <template v-else-if="tab === '邀请'">
         <view v-for="i in invites" :key="i.id" class="flow-card invitation-row">
-          <view class="message-identity"><FlowAvatar :person="people[i.from]" /><view class="message-titles"><text class="flow-name message-name">{{ people[i.from].nickname }}</text><text class="message-heading">邀请你聊一聊</text></view><text class="flow-badge message-status" :class="{ 'flow-badge--neutral': i.status !== 'pending' || !relationshipActive(i) }">{{ !relationshipActive(i) ? i.status === 'accepted' ? '已关闭' : '已失效' : i.status === 'accepted' ? '已接受' : i.status === 'rejected' ? '已拒绝' : '待回应' }}</text></view>
-          <view class="message-details"><view class="message-details__copy"><text class="message-activity">{{ getGroup(i.groupId)?.title }}</text><text class="flow-muted message-note">{{ i.note }}</text></view><button class="flow-button message-action" @tap="openFlow(i.status === 'accepted' ? 'chat' : 'chat-invitation', i.id)">{{ i.status === 'accepted' ? '查看聊天' : '查看邀请' }}</button></view>
+          <view class="message-identity"><FlowAvatar :person="person(i)" /><view class="message-titles"><text class="flow-name message-name">{{ i.nickname }}</text><text class="message-heading">邀请你聊一聊</text></view><text class="flow-badge message-status" :class="{ 'flow-badge--neutral': i.status !== 'pending' || i.closed }">{{ i.closed ? i.status === 'accepted' ? '已关闭' : '已失效' : i.status === 'accepted' ? '已接受' : i.status === 'rejected' ? '已拒绝' : '待回应' }}</text></view>
+          <view class="message-details"><view class="message-details__copy"><text class="message-activity">{{ i.title }}</text><text class="flow-muted message-note">{{ i.note }}</text></view><button class="flow-button message-action" @tap="openFlow(i.status === 'accepted' ? 'chat' : 'chat-invitation', i.id)">{{ i.status === 'accepted' ? '查看聊天' : '查看邀请' }}</button></view>
         </view>
         <view v-if="!invites.length" class="flow-empty"><text>暂时没有聊天邀请</text><text>报名活动后，局主可以邀请你交流。</text></view>
         <view class="flow-notice message-explanation"><UiIcon name="info" tone="muted" /><text>接受邀请后才可聊天；活动结束或退出后停止发送。</text></view>
       </template>
       <template v-else-if="tab === '聊天'">
-        <button v-for="i in chats" :key="i.id" class="conversation-row" @tap="openFlow('chat', i.id)"><FlowAvatar :person="peer(i.id)" /><view class="flow-copy"><text class="flow-name">{{ peer(i.id).nickname }}</text><text class="flow-muted conversation-preview">{{ lastMessage(i.id) }}</text><text class="flow-muted">{{ getGroup(i.groupId)?.title }}</text></view></button>
+        <button v-for="i in chats" :key="i.id" class="conversation-row" @tap="openFlow('chat', i.id)"><FlowAvatar :person="person(i)" /><view class="flow-copy"><text class="flow-name">{{ i.nickname }}</text><text class="flow-muted conversation-preview">{{ i.lastText || '邀请已接受，可以开始交流。' }}</text><text class="flow-muted">{{ i.title }} · {{ timestamp(i.updatedAt) }}</text></view><text v-if="i.unread" class="flow-badge">{{ i.unread }}</text><text v-if="i.closed" class="flow-muted">已关闭</text></button>
         <view v-if="!chats.length" class="flow-empty"><text>还没有开启的聊天</text><text>接受局主的邀请后，会话会出现在这里。</text></view>
       </template>
-      <template v-else><view class="flow-card"><text class="flow-name">报名进度，随时查看</text><text class="flow-muted">审核、付款与参加状态集中在「我的报名」。</text><view class="flow-actions"><button class="flow-button" @tap="openFlow('my-registrations')">查看报名</button></view></view><view class="flow-notice">当前通知为本地流程提示，不包含推送服务。</view></template>
+      <template v-else>
+        <button v-for="n in inbox.notices" :key="n.id" class="conversation-row" @tap="openFlow('service-detail', n.groupId)">
+          <UiIcon name="info" />
+          <view class="flow-copy"><text class="flow-name">{{ n.body }}</text><text class="flow-muted">{{ n.title }} · {{ timestamp(n.createdAt) }}</text></view>
+        </button>
+        <view v-if="!inbox.notices.length" class="flow-empty"><text>暂无活动通知</text><text>报名、审核和活动变更会显示在这里。</text></view>
+      </template>
     </view>
   </FlowShell>
 </template>

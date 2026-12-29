@@ -1,3 +1,4 @@
+import { online, asCard, asRegistration } from "./online";
 import { reactive, computed, watch } from "vue";
 import { groupCards, type GroupCardData, type GroupParticipant } from "../mocks/group-cards";
 import { assertAuthenticated, authState, isAuthenticated } from "./auth";
@@ -74,13 +75,14 @@ watch(() => authState.session?.user.id, id => {
   changingScope = true; scope = id || 'guest'; Object.assign(meetupState, restore()); changingScope = false;
   me.nickname = authState.session?.user.nickname || '微信用户'; me.avatar = authState.session?.user.avatarUrl || '';
 }, { flush: 'sync', immediate: true });
-export const isMyHost = (id: string) => isAuthenticated.value && hostId(id) === me.id && meetupState.owned.includes(id);
+export const isMyHost = (id: string) => isAuthenticated.value && (online[id]?.own || (hostId(id) === me.id && meetupState.owned.includes(id)));
 watch(() => authState.session?.user, user => { me.nickname = user?.nickname || '微信用户'; me.avatar = user?.avatarUrl || ''; }, { immediate: true, flush: 'sync' });
-export const myRegistration = (groupId: string) => isAuthenticated.value ? meetupState.registrations.find(r => r.groupId === groupId && r.userId === me.id) : undefined;
+export const myRegistration = (groupId: string) => online[groupId] ? asRegistration(online[groupId]) : isAuthenticated.value ? meetupState.registrations.find(r => r.groupId === groupId && r.userId === me.id) : undefined;
 export const isFormal = (status?: RegistrationStatus) => status === "joined" || status === "ongoing";
 export const effectiveStatus = (r: Registration): RegistrationStatus => meetupState.ended.includes(r.groupId) && isFormal(r.status) ? "ended" : r.status;
 export const statusLabel: Record<RegistrationStatus, string> = { review: "待审核", payment: "待付款", joined: "已报名", ongoing: "活动中", ended: "已结束", withdrawn: "已退出", rejected: "未通过", cancelled: "已取消" };
 export function getGroup(id: string): GroupCardData | undefined {
+  if (online[id]) return asCard(online[id]);
   const g = Object.prototype.hasOwnProperty.call(activities, id) ? activities[id] : undefined; if (!g) return undefined;
   if (id === 'my-game' && !isMyHost(id)) return undefined;
   const roster = g.participants.map(p => ({ ...p }));

@@ -30,6 +30,30 @@ func RegisterApiRoutes(r *gin.Engine, deps *Dependency) {
 		protectedGroup.POST(api.AuthLogout, middleware.ApiPermission("member"), middleware.Audit("logout"), controller.Logout(deps.IdentitySvc))
 		protectedGroup.POST(api.AuthProfile, middleware.ApiPermission("member"), middleware.LoginRateLimit(deps.IdentitySvc.AllowLogin), middleware.Audit("profile_update"), controller.UpdateProfile(deps.ProfileSvc))
 	}
+	// meetup_ctl.go: anonymous browsing, personalized only for verified sessions.
+	h := controller.Meetup{Svc: deps.MeetupSvc}
+	optional := func(c *gin.Context) {
+		if c.GetHeader("Authorization") != "" {
+			auth(c)
+		}
+	}
+	v1.GET(api.Meetups, optional, h.List)
+	v1.GET(api.Meetup, optional, h.List)
+	v1.GET(api.MeetupImage, h.Image)
+	member := protectedGroup.Group("", middleware.ApiPermission("member"))
+	member.POST(api.MeetupUpload, middleware.Audit("meetup_image"), h.Upload)
+	member.POST(api.Meetups, middleware.Audit("meetup_create"), h.Save)
+	member.POST(api.Meetup, middleware.Audit("meetup_edit"), h.Save)
+	member.POST(api.MeetupAction, middleware.Audit("meetup_action"), h.Change)
+	member.GET(api.MeetupMembers, middleware.Audit("meetup_members"), h.Members)
+	// chat_ctl.go: authenticated participants only.
+	chat := controller.Chat{Svc: deps.ChatSvc}
+	member.GET(api.Inbox, chat.Inbox)
+	member.GET(api.InboxUnread, chat.Unread)
+	member.POST(api.InboxRead, chat.Read)
+	member.POST(api.Invite, middleware.Audit("chat_invite"), chat.Invite)
+	member.GET(api.Thread, chat.Conversation)
+	member.POST(api.ThreadAction, middleware.Audit("chat_action"), chat.Act)
 	// health_ctl.go: infrastructure probes, no user data.
 	healthGroup := r.Group("")
 	{

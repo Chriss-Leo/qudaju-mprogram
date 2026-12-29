@@ -45,6 +45,16 @@ func run() error {
 	if !db.Migrator().HasTable(&model.User{}) {
 		return errors.New("identity migration missing")
 	}
+	for _, table := range []any{&model.Meetup{}, &model.MeetupImage{}, &model.Registration{}} {
+		if !db.Migrator().HasTable(table) {
+			return errors.New("meetup migration missing; apply 004_meetups.up.sql")
+		}
+	}
+	for _, table := range []string{"chat_thread", "chat_message", "meetup_notice", "chat_block", "chat_report"} {
+		if !db.Migrator().HasTable("public." + table) {
+			return errors.New("chat migration missing; apply 005_chat.up.sql")
+		}
+	}
 	client := redis.NewClient(&redis.Options{Addr: conf.Redis.Addr, Password: conf.Redis.Password, DB: conf.Redis.DB, DialTimeout: 5 * time.Second, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second})
 	defer client.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

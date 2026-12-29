@@ -78,7 +78,7 @@ APP_ENV=local GOWORK=off go run .
 
 ## 工程边界与测试
 
-当前服务仅实现身份接口；组局发布、审核、名额、基金支付、聊天与推送的服务端接口未在此次接入。前端已有本地流程不能当作服务端授权。普通活动用户只具有 member 角色；未来管理角色/菜单权限、OAuth2 授权服务及内部服务接口需要独立实现，不允许客户端请求头绕过鉴权。
+活动及报名接口见下节。支付及微信订阅推送尚未接入。普通活动用户只具有 member 角色；未来管理角色/菜单权限、OAuth2 授权服务及内部服务接口需要独立实现，不允许客户端请求头绕过鉴权。
 
 分别在两个模块运行检查（backend 根目录不是模块，不能使用 `GOWORK=off go test ./...`）：
 
@@ -93,3 +93,37 @@ GOWORK=off go vet ./...
 ```
 
 测试覆盖微信失败、code 并发重放、会话撤销、账户禁用、权限拦截和响应格式。使用注入替身的单元测试不代替真实 PostgreSQL/Redis/微信端到端验收。
+
+## 活动与报名
+
+新库使用 `script/pg.sql`。已有 003 的库在 qudaju 数据库依次执行 `script/004_meetups.up.sql` 和 `script/005_chat.up.sql`，已有 004 的库只需执行 005。迁移后重新启动 identity。启动会检查新表，服务不会自动修改表结构。微信小程序开发环境和 H5 共用 `VITE_IDENTITY_BASE_URL`。
+
+| 路由 | 作用 |
+| --- | --- |
+| GET /v1/meetups | 公开列表，按创建时间倒序。offset 从 0 起，每页 50 条。登录后 scope=hosted 或 mine 可查发起或报名历史 |
+| GET /v1/meetups/:id | 返回包含单个活动的数组，集合细节仅对局主、正式成员、收费审核通过待付款者开放。取消后仅局主保留集合细节 |
+| POST /v1/meetup-images | 登录后使用 multipart 字段 image，最大 10 MiB，JPEG、PNG 或 WebP，最长边 8192 像素，最多 2000 万像素。服务解码并重编码为 JPEG |
+| GET /v1/meetup-images/:name | 只读已绑定且活动未取消的图片，文件位于 media.avatar_dir 下的 meetups 子目录 |
+| POST /v1/meetups | 使用 requestId 对同一局主的创建请求去重。pictures 是上传返回的有序文件名数组，首图为封面，最多 9 张 |
+| POST /v1/meetups/:id | 局主凭 revision 修改，活动开始或存在有效申请、待付款、已加入成员时禁止修改 |
+| GET /v1/meetups/:id/members | 仅局主可读报名人昵称、头像、留言和状态 |
+| POST /v1/meetups/:id/action | action 取 apply（带 revision、可选 note）、withdraw、approve 或 reject（带字符串 userId）、cancel |
+
+所有写请求使用登录会话。活动时间按北京时间传输，格式为 YYYY-MM-DD HH:mm。feeCents 为整数分，capacity 为招募名额，不计局主。收费活动不提供付款确认接口。发布失败产生的未绑定图片暂不公开，未启用定时清理。部署时需要持久化媒体目录。
+
+## 消息与私聊
+
+以下接口均要求登录。用户和消息 ID 按字符串传递。
+
+| 接口 | 用途 |
+| --- | --- |
+| GET /v1/inbox | 获取当前用户的通知、邀请及会话 |
+| GET /v1/inbox/unread | 查询未读数 |
+| POST /v1/inbox/read | 将截至 through 的活动通知标为已读 |
+| POST /v1/meetups/:id/invite | 局主传 userId 和 1 至 120 字的 note，邀请有效报名者 |
+| GET /v1/chats/:id | 限会话双方，默认最近 50 条，before 和 after 只能选一个 |
+| POST /v1/chats/:id/action | action 支持 accept、reject、send、read、block、report。send 需 clientId 去重，send 和 report 的 text 限 1 至 500 字 |
+
+## 数据库回归测试
+
+数据库回归测试需要独立、已初始化的测试库，库名以 `qudaju_test_` 开头。把其连接串通过 `MEETUP_TEST_DSN` 注入，在 portal/identity 运行 `GOWORK=off go test -race -count=1 ./internal/service -run 'Test(Meetup|Chat)DB'`。测试会写入测试用户和活动，不能指向业务库。
