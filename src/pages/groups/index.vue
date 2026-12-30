@@ -1,19 +1,31 @@
 <script setup lang="ts">
 import { theme } from "../../theme";
-import { computed, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { onResize, onShow } from "@dcloudio/uni-app";
 import AppTabBar from "../../components/AppTabBar.vue";
 import GroupFeedCard from "../../components/GroupFeedCard.vue";
 import { getGroup } from "../../stores/meetups";
+import UiIcon from "../../components/UiIcon.vue";
 import BottomSheet from "../../components/BottomSheet.vue";
+import { authState } from "../../stores/auth";
 import { usePosts } from "../../stores/online";
-const { items, loading, error, refresh } = usePosts();
-
+import { cityName, regionCity, currentPoint, distanceLabel, within, rank, type Point } from "../../utils/location";
+const origin = ref<Point>();
+watch(() => authState.session?.user.id, (_, previous) => {
+  if (previous) origin.value = undefined;
+}, { flush: "sync" });
+const { items, loading, error, refresh } = usePosts("", undefined, origin);
 const locationVisible = ref(false);
 const filterVisible = ref(false);
-const currentArea = ref("上海");
-const currentCity = ref("上海");
-const selectedRegion = ref<string[]>(["上海市", "上海市", "静安区"]);
+const locating = ref(false);
+const currentCity = ref("");
+const currentArea = ref("");
+const regionTarget = ref("");
+const draftCity = ref("");
+const draftArea = ref("");
+const cityInput = computed({ get: () => draftCity.value, set: (city: string) => selectCity(city) });
+const cities = computed(() => Array.from(new Set([...items.value.map(p => cityName(p.city || "")), "上海", "北京", "杭州", "广州", "深圳"].filter(Boolean))).slice(0, 5));
+const areas = computed(() => Array.from(new Set([...items.value.filter(p => cityName(p.city || "") === draftCity.value).map(p => p.district), draftArea.value].filter(Boolean))));
 const quickFilter = ref("全部");
 const blankFilters = () => ({ keyword: "", type: "不限", fee: "不限", distance: "不限", time: "不限", admission: "不限" });
 const appliedFilters = ref(blankFilters());
@@ -74,12 +86,13 @@ const brandBarStyle = {
   "--menu-right-reserve": `${menuRightReserve}px`,
 };
 
-const areas = ["全部区域", "徐汇区", "浦东新区", "黄浦区", "静安区", "长宁区", "闵行区", "普陀区"];
-
 const displayedServices = computed(() => {
-  const result = items.value.map(p => ({ id: p.id, tags: p.tags, distance: "" }));
   const filters = appliedFilters.value;
-  return result.filter((item) => {
+  const interests = new Set(items.value.filter(p => p.favorited || p.status === "joined").map(p => p.category));
+  const result = items.value.filter((item) => {
+    if (currentCity.value && cityName(item.city || "") !== currentCity.value) return false;
+    if (currentArea.value && item.district !== currentArea.value) return false;
+    if (!within(item.distanceM, filters.distance)) return false;
     const group = getGroup(item.id)!;
     if (filters.type !== "不限" && group.category !== filters.type) return false;
     if (filters.fee === "免费" && group.fund !== 0) return false;
@@ -88,10 +101,15 @@ const displayedServices = computed(() => {
     const requestedTime = quickFilter.value === "本周" ? "本周" : filters.time;
     if (!matchesTime(group.time, requestedTime)) return false;
     const keyword = filters.keyword.trim().toLowerCase();
-    if (keyword && ![group.title, group.description, group.host, group.category, ...item.tags].join(" ").toLowerCase().includes(keyword)) return false;
-    if (currentArea.value !== currentCity.value && !group.area.includes(currentArea.value)) return false;
+    if (keyword && ![group.title, group.description, group.host, group.category, item.city, item.district, item.area, ...item.tags].join(" ").toLowerCase().includes(keyword)) return false;
     return true;
   });
+  if (quickFilter.value === "距离") {
+    result.sort((a,b) => (a.distanceM ?? Infinity) - (b.distanceM ?? Infinity));
+  } else if (quickFilter.value === "推荐") {
+    result.sort((a,b) => rank(b, +now.value, interests) - rank(a, +now.value, interests));
+  }
+  return result.map(p => ({ id: p.id, distance: origin.value ? distanceLabel(p.distanceM) : "" }));
 });
 
 function openSearch() {
@@ -99,21 +117,52 @@ function openSearch() {
   filterVisible.value = true;
 }
 function openService(id: string) { uni.navigateTo({ url: `/pages/service-detail/index?id=${id}` }); }
-function chooseArea(area: string) {
-  currentCity.value = "上海";
-  currentArea.value = area === "全部区域" ? "上海" : area.replace("区", "");
-  selectedRegion.value = ["上海市", "上海市", area === "全部区域" ? "静安区" : area];
+function openPlaces() {
+  regionTarget.value = "";
+  draftCity.value = currentCity.value;
+  draftArea.value = currentArea.value;
+  locationVisible.value = true;
+}
+function selectCity(city: string, district = "") {
+  draftCity.value = cityName(city);
+  draftArea.value = district;
+  regionTarget.value = "";
+  if (draftCity.value) nextTick(() => { regionTarget.value = "districts"; });
+}
+function applyRegion() {
+  currentCity.value = draftCity.value;
+  currentArea.value = draftArea.value;
   locationVisible.value = false;
 }
 function changeRegion(event: { detail: { value: string[] } }) {
   const value = event.detail.value;
-  if (value.length !== 3) return;
-  selectedRegion.value = [...value];
-  currentCity.value = (value[1] || value[0]).replace(/市$/, "");
-  currentArea.value = value[2].replace(/区$/, "");
+  if (value.length === 3) selectCity(regionCity(value), value[2]);
 }
-function selectQuick(value: string) {
-  if (value === "距离") { demo("尚未接入定位，暂时无法按距离排序"); return; }
+async function locate(force = false) {
+  if (locating.value) return false;
+  if (origin.value && !force) return true;
+  locating.value = true;
+  try {
+    const point = await currentPoint();
+    if (!point) return false;
+    origin.value = point;
+    return true;
+  } finally { locating.value = false; }
+}
+async function nearby() {
+  const refreshOnly = !!origin.value;
+  if (!await locate(true)) return;
+  if (refreshOnly) return;
+  now.value = new Date();
+  quickFilter.value = "推荐";
+}
+function stopLocation() {
+  origin.value = undefined;
+  appliedFilters.value.distance = "不限";
+  if (quickFilter.value === "距离") quickFilter.value = "全部";
+}
+async function selectQuick(value: string) {
+  if (value === "距离" && !await locate()) return;
   now.value = new Date();
   quickFilter.value = value;
   if (value === "全部") appliedFilters.value = blankFilters();
@@ -121,16 +170,15 @@ function selectQuick(value: string) {
 function resetFilters() {
   appliedFilters.value = blankFilters();
   quickFilter.value = "全部";
-  chooseArea("全部区域");
+  currentCity.value = currentArea.value = "";
 }
-function applyFilters() {
-  if (draftFilters.value.distance !== "不限") { demo("尚未接入定位，请将距离设为不限"); return; }
+async function applyFilters() {
+  if (draftFilters.value.distance !== "不限" && !await locate()) return;
   now.value = new Date();
   appliedFilters.value = { ...draftFilters.value };
   quickFilter.value = "全部";
   filterVisible.value = false;
 }
-function demo(message: string) { uni.showToast({ title: message, icon: "none" }); }
 </script>
 
 <template>
@@ -138,13 +186,9 @@ function demo(message: string) { uni.showToast({ title: message, icon: "none" })
     <view id="activity-discovery" class="activity-discovery">
     <view class="groups-header">
     <view class="discovery-location" :style="brandBarStyle">
+      <button aria-label="切换所在区域" @tap="openPlaces"><uni-icons type="location" size="25" :color="theme.colors.text" /><text>{{ currentCity || '全部城市' }}{{ currentArea ? ' · ' + currentArea : '' }}</text><uni-icons type="down" size="14" :color="theme.colors.textMuted" /></button>
       <!-- #ifdef MP-WEIXIN -->
-      <picker mode="region" :value="selectedRegion" @change="changeRegion">
-        <view class="region-trigger" role="button" aria-label="选择省市区"><uni-icons type="location" size="25" :color="theme.colors.text" /><text>{{ currentCity }}<text class="location-separator"> · </text>{{ currentArea === '上海' ? '全城' : currentArea }}</text></view>
-      </picker>
-      <!-- #endif -->
-      <!-- #ifndef MP-WEIXIN -->
-      <button aria-label="切换所在区域" @tap="locationVisible = true"><uni-icons type="location" size="25" :color="theme.colors.text" /><text>{{ currentCity }}<text class="location-separator"> · </text>{{ currentArea === '上海' ? '全城' : currentArea }}</text></button>
+      <button class="nearby" :disabled="locating" @tap="nearby">{{ locating ? '定位中' : origin ? '重新定位' : '附近推荐' }}</button>
       <!-- #endif -->
     </view>
     <view class="filter-rail">
@@ -154,8 +198,10 @@ function demo(message: string) { uni.showToast({ title: message, icon: "none" })
     </view>
     <scroll-view scroll-y class="groups-scroll">
     <view v-if="error" class="empty-poster"><text>{{ error }}</text><button @tap="refresh">重新加载</button></view>
-    <view v-else-if="loading && !items.length" class="flow-empty">正在加载活动</view>
+    <view v-else-if="loading && (origin || !items.length)" class="flow-empty">正在加载活动</view>
     <view v-else-if="displayedServices.length" class="group-feed">
+      <text v-if="origin && quickFilter === '推荐'" class="flow-muted">综合直线距离、兴趣、时间和剩余名额推荐</text>
+      <text v-else-if="origin && quickFilter === '距离'" class="flow-muted">按直线距离估算排序，未选点的组局排在最后</text>
       <GroupFeedCard
         v-for="item in displayedServices"
         :key="item.id"
@@ -167,7 +213,7 @@ function demo(message: string) { uni.showToast({ title: message, icon: "none" })
     </view>
 
     <view v-else class="empty-poster">
-      <text>暂时没有匹配的活动</text><button @tap="resetFilters">查看上海全城活动</button>
+      <text>暂时没有匹配的活动</text><button @tap="resetFilters">清除筛选，查看全部</button>
     </view>
     </scroll-view>
     </view>
@@ -177,14 +223,37 @@ function demo(message: string) { uni.showToast({ title: message, icon: "none" })
     <!-- #ifdef H5 -->
     <Teleport to="body">
     <!-- #endif -->
-    <BottomSheet :visible="locationVisible" title="选择区域" @close="locationVisible = false">
-      <view class="city-row">
-        <view><text class="city-label">当前城市</text><text class="city-name">上海市</text></view>
-        <button class="city-switch" @tap="demo('城市切换能力已预留')">切换城市</button>
-      </view>
-      <view class="area-grid">
-        <button v-for="area in areas" :key="area" :class="{ selected: currentArea === area.replace('区', '') || (currentArea === '上海' && area === '全部区域') }" @tap="chooseArea(area)">{{ area }}</button>
-      </view>
+    <BottomSheet :visible="locationVisible" plain title="选择浏览范围" @close="locationVisible = false">
+      <scroll-view scroll-y class="region-options" :scroll-into-view="regionTarget" @touchmove.stop>
+        <!-- #ifdef MP-WEIXIN -->
+        <view class="my-origin">
+          <UiIcon name="locate" />
+          <view class="flow-copy"><text class="flow-name">我的位置</text><text class="flow-muted">估算距离，保留所选城市</text></view>
+          <button class="more-city" :disabled="locating" @tap="origin ? stopLocation() : locate(true)">{{ locating ? '定位中' : origin ? '停止定位' : '去定位' }}</button>
+        </view>
+        <!-- #endif -->
+        <view class="city-row">
+          <text class="flow-name">城市</text>
+          <!-- #ifdef MP-WEIXIN -->
+          <picker mode="region" @change="changeRegion"><view class="more-city">更多城市<UiIcon name="chevron" /></view></picker>
+          <!-- #endif -->
+          <!-- #ifndef MP-WEIXIN -->
+          <input class="city-input" v-model="cityInput" placeholder="输入其他城市" :maxlength="40" />
+          <!-- #endif -->
+        </view>
+        <view class="area-grid">
+          <button :class="{ selected: !draftCity }" @tap="selectCity('')"><UiIcon v-if="!draftCity" name="check" />全部城市</button>
+          <button v-for="city in cities" :key="city" :class="{ selected: city === draftCity }" @tap="selectCity(city)"><UiIcon v-if="city === draftCity" name="check" />{{ city }}</button>
+        </view>
+        <template v-if="draftCity">
+          <view id="districts" class="flow-name">{{ draftCity }} · 区域</view>
+          <view class="area-grid">
+            <button :class="{ selected: !draftArea }" @tap="draftArea = ''"><UiIcon v-if="!draftArea" name="check" />全城</button>
+            <button v-for="area in areas" :key="area" :class="{ selected: draftArea === area }" @tap="draftArea = area"><UiIcon v-if="area === draftArea" name="check" />{{ area }}</button>
+          </view>
+        </template>
+      </scroll-view>
+      <button class="flow-button action-accent region-submit" @tap="applyRegion">查看{{ draftArea || draftCity || '全部城市' }}的组局</button>
     </BottomSheet>
 
     <view v-if="filterVisible" class="search-overlay" @keydown.esc="filterVisible = false">
@@ -213,9 +282,12 @@ function demo(message: string) { uni.showToast({ title: message, icon: "none" })
 .groups-header { flex: 0 0 auto; background: $color-white; }
 .groups-scroll { flex: 1; height: 0; min-height: 0; }
 .discovery-location button::after, .search-dialog button::after, .filter-rail button::after { border: 0; }
-.discovery-location { padding: calc(var(--menu-button-top, 0px) + 12rpx) var(--menu-right-reserve, 17px) 8rpx 30rpx; }
+.discovery-location { display: flex; align-items: center; gap: 16rpx; padding: calc(var(--menu-button-top, 0px) + 12rpx) var(--menu-right-reserve, 17px) 8rpx 30rpx; }
 .discovery-location button, .region-trigger { display: flex; align-items: center; gap: 10rpx; width: max-content; min-height: 80rpx; margin: 0; padding: 0; color: $color-text; background: transparent; font-size: $font-size-v28rpx; line-height: $line-height-v1p5; font-weight: $font-weight-v500; }
-.location-separator { color: $color-textPlaceholder; }
+.discovery-location button:first-child { min-width: 0; }
+.discovery-location button:first-child text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.discovery-location .nearby { flex-shrink: 0; color: $color-primary; font-size: $font-size-v24rpx; }
+
 .filter-rail .rail-search { display: flex; align-items: center; justify-content: center; min-width: 60rpx; }
 .rail-search--filtered::before { content: ""; position: absolute; top: 10rpx; right: 4rpx; width: 10rpx; height: 10rpx; border-radius: $radius-v50percent; background: $color-accent; }
 .search-overlay { position: fixed; inset: 0; z-index: 100; }
@@ -254,9 +326,25 @@ button:active { transform: scale(.98); opacity: .86; }
 
 .empty-poster { margin: 28rpx 20rpx; padding: 56rpx 28rpx; display: flex; flex-direction: column; align-items: center; border: 2rpx dashed $color-compatBDADB4; background: $color-inverseWarm; }.empty-poster text { font-size: $font-size-v26rpx; font-weight: $font-weight-v800; }.empty-poster button { margin-top: 24rpx; padding: 0 28rpx; color: $color-white; background: $color-primary; }
 
-.city-row { padding: 20rpx 0 28rpx; display: flex; align-items: center; justify-content: space-between; }.city-row > view { display: flex; flex-direction: column; gap: 8rpx; }.city-label { color: $color-textMuted; font-size: $font-size-v20rpx; }.city-name { font-size: $font-size-v39rpx; font-weight: $font-weight-v900; }.city-switch { width: auto; margin: 0; padding: 0 23rpx; border: 2rpx solid $color-compatCEC0C6; color: $color-text; background: $color-inverseWarm; }
-.area-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 13rpx; }.area-grid button { height: 68rpx; margin: 0; padding: 0; border: 2rpx solid $color-border; border-radius: $radius-v8rpx; color: $color-textSecondary; background: $color-white; font-size: $font-size-v21rpx; }.area-grid button.selected { border-color: $color-primary; color: $color-white; background: $color-primary; }
 
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
 
+.region-options { max-height: calc(81vh - 172px - env(safe-area-inset-bottom)); margin-top: 20rpx; }
+.my-origin { display: flex; align-items: center; gap: 18rpx; padding: 16rpx 22rpx; margin-bottom: 14rpx; background: $color-input; border-radius: $radius-v28rpx; }
+.my-origin .flow-muted { margin: 0; font-size: $font-size-v23rpx; }
+.area-grid :deep(.ui-icon), .more-city :deep(.ui-icon) { width: 26rpx; height: 26rpx; }
+.city-row { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; padding: 10rpx 0; }
+.city-input { width: 55%; min-height: 44px; padding: 0 18rpx; background: $color-card; border-radius: $radius-v16rpx; font-size: $font-size-v26rpx; }
+.more-city { display: flex; align-items: center; min-height: 44px; margin: 0; padding: 0; color: $color-primary; font-size: $font-size-v26rpx; background: transparent; }
+.area-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14rpx; margin: 14rpx 0 30rpx; }
+.area-grid button { min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6rpx; margin: 0; padding: 8rpx; color: $color-text; background: $color-card; font-size: $font-size-v26rpx; line-height: $line-height-v1p4; overflow-wrap: anywhere; border-radius: $radius-v16rpx; }
+.area-grid button.selected { box-shadow: inset 0 0 0 1px $color-primary; background: $color-tag; color: $color-primary; font-weight: $font-weight-v600; }
+.area-grid button::after, .more-city::after { border: 0; }
+.region-submit { min-height: 96rpx; border-radius: $radius-v28rpx; margin-top: 14rpx; width: 100%; white-space: normal; font-size: $font-size-v28rpx; }
+@media (max-height: 640px) {
+  .region-options { max-height: calc(84vh - 150px - env(safe-area-inset-bottom)); }
+  .city-row { padding: 0; }
+  .area-grid { margin: 8rpx 0 14rpx; gap: 10rpx; }
+  .my-origin { padding: 8rpx 16rpx; margin-bottom: 4rpx; }
+}
 </style>

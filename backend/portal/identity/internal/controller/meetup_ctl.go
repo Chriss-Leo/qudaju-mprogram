@@ -91,3 +91,18 @@ func (h Meetup) Image(c *gin.Context) {
 	c.Header("Content-Type", "image/jpeg")
 	c.File(path)
 }
+
+// Discover accepts the approximate origin in the body, never the URL.
+func (h Meetup) Discover(c *gin.Context) {
+	var d service.Discovery
+	if c.ShouldBindJSON(&d) != nil {
+		request.Fail(c, errcode.ParameterError)
+		return
+	}
+	rows, err := h.Svc.Discover(c.Request.Context(), actor(c), d)
+	if err != nil {
+		request.Fail(c, err)
+		return
+	}
+	request.OK(c, rows)
+}

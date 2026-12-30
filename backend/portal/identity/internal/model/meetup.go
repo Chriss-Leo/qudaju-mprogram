@@ -3,6 +3,8 @@ package model
 import "time"
 
 type Meetup struct {
+	City, District, PlaceName        string
+	Latitude, Longitude              *float64
 	ID                               string `gorm:"primaryKey"`
 	OwnerID                          int64
 	RequestID, Title, Body, Category string
@@ -41,11 +43,14 @@ type Registration struct {
 func (Registration) TableName() string { return "public.meetup_registration" }
 
 type Member struct {
+	HostedCount int `json:"hostedCount"`
 	Registration
 	Nickname string `json:"nickname"`
 	Avatar   string `json:"avatar"`
 }
 type MeetupRow struct {
+	HostedCount int
+	Favorited   bool
 	Meetup
 	Host, HostAvatar, Status string
 	Joined                   int

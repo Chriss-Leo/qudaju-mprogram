@@ -5,15 +5,16 @@ import { identityBaseURL, requireIdentityURL } from "../config/identity";
 import { authState, clearAuth, restoreAuth, assertAuthenticated } from "./auth";
 import type { Registration, RegistrationStatus } from "./meetups";
 import type { GroupCardData } from "../mocks/group-cards";
+import type { Point } from "../utils/location";
 import type { Form } from "./publish";
 import { flowError } from "../utils/flow-navigation";
 
 export interface Post extends Omit<Form, "count" | "paid" | "price"> {
   id: string; revision: number; capacity: number; feeCents: number;
-  own: boolean; host: string; hostAvatar: string; joined: number;
+  distanceM?: number; favorited: boolean; hostedCount: number; own: boolean; host: string; hostAvatar: string; joined: number;
   closed: boolean; ended: boolean; cancelled: boolean; status: RegistrationStatus | "";
 }
-export interface Member { userId: string; nickname: string; avatar: string; status: RegistrationStatus; note: string }
+export interface Member { hostedCount: number; userId: string; nickname: string; avatar: string; status: RegistrationStatus; note: string }
 export const online = reactive<Record<string, Post>>(Object.create(null));
 export const isRemote = (id: string) => /^act-[0-9a-f]{48}$/.test(id);
 export const media = (key: string) => identityBaseURL + "/v1/meetup-images/" + key;
@@ -21,11 +22,11 @@ const avatar = (url: string) => url.startsWith("/v1/media/avatars/") ? identityB
 const token = () => authState.session?.accessToken;
 watch(token, () => { for (const id of Object.keys(online)) delete online[id]; }, { flush: "sync" });
 
-async function call<T>(path: string, data?: object): Promise<T> {
+async function call<T>(path: string, data?: object, discovery = false): Promise<T> {
   const session = token();
-  if (data) assertAuthenticated();
+  if (data && !discovery) assertAuthenticated();
   try {
-    const result = await request<T>("/v1/meetups" + path, data ? "POST" : "GET", session, data);
+    const result = await request<T>(discovery ? "/v1/meetup-discovery" : "/v1/meetups" + path, data ? "POST" : "GET", session, data);
     if (session !== token()) throw Error("登录状态已变化");
     return result;
   } catch (e) {
@@ -35,7 +36,7 @@ async function call<T>(path: string, data?: object): Promise<T> {
 }
 export function asCard(p: Post): GroupCardData {
   return {
-    title: p.title, category: p.category, description: p.body, area: p.area, host: p.host, hostAvatar: avatar(p.hostAvatar),
+    title: p.title, category: p.category, description: p.body, area: p.city && !p.area.startsWith(p.city) ? p.city + " · " + p.area : p.area, host: p.host, hostAvatar: avatar(p.hostAvatar),
     admission: p.review ? "局主审核" : "直接加入", fund: p.feeCents / 100,
     joined: p.joined, capacity: p.capacity, photos: p.pictures.map(media),
     time: p.start, participants: [], isJoinedByMe: p.status === "joined" || p.status === "ongoing",
@@ -50,7 +51,7 @@ export async function fetchPost(id: string) {
   online[id] = post;
   return post;
 }
-export function usePosts(scope: "mine" | "hosted" | "" = "", id?: Ref<string>) {
+export function usePosts(scope: "mine" | "hosted" | "favorites" | "" = "", id?: Ref<string>, origin?: Ref<Point | undefined>) {
   const ids = ref<string[]>([]);
   const error = ref("");
   const loading = ref(false);
@@ -67,7 +68,9 @@ export function usePosts(scope: "mine" | "hosted" | "" = "", id?: Ref<string>) {
       if (key) { await fetchPost(key); return; }
       const next: string[] = [];
       for (;;) {
-        const page = await call<Post[]>("?scope=" + scope + "&offset=" + next.length);
+        const page = origin?.value && !scope
+          ? await call<Post[]>("", { ...origin.value, offset: next.length }, true)
+          : await call<Post[]>("?scope=" + scope + "&offset=" + next.length);
         if (seq !== version) return;
         page.forEach(p => { online[p.id] = p; next.push(p.id); });
         if (page.length < 50) break;
@@ -82,6 +85,7 @@ export function usePosts(scope: "mine" | "hosted" | "" = "", id?: Ref<string>) {
   }
   onShow(refresh);
   if (id) watch(id, refresh);
+  if (origin) watch(origin, refresh);
   watch(token, () => { ids.value = []; void refresh(); });
   return { items: computed(() => ids.value.map(k => online[k]).filter(Boolean)), refresh, error, loading };
 }
@@ -132,6 +136,19 @@ export async function publishPost(form: Form, requestId: string, original?: Post
   }
   if (session !== token()) throw Error("账号已切换");
   const { count, price, paid, ...rest } = form;
-  return call<{id:string}>(original ? "/" + original.id : "", { ...rest, requestId, pictures,
+  return call<{id:string}>(original ? "/" + original.id : "", { ...rest, meeting: form.meeting.trim() || form.placeName, requestId, pictures,
     capacity: Number(count), revision: original?.revision || 0, feeCents: paid ? Math.round(Number(price)*100) : 0 });
+}
+
+const saving = reactive(new Set<string>());
+export function savingFavorite(id: string) { return saving.has(id); }
+export async function setFavorite(id: string, saved: boolean) {
+  if (saving.has(id) || !isRemote(id)) return;
+  saving.add(id);
+  try {
+    await call("/" + id + "/action", { action: saved ? "favorite" : "unfavorite" });
+    if (online[id]) online[id].favorited = saved;
+    uni.showToast({ title: saved ? "已加入我的收藏" : "已取消收藏", icon: "none" });
+  } catch (e) { flowError(e); }
+  finally { saving.delete(id); }
 }

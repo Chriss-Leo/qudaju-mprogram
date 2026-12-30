@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from "vue";
 import { onLoad, onShow, onResize } from "@dcloudio/uni-app";
-import { usePosts, online } from "../../stores/online";
+import PersonSheet from "../../components/PersonSheet.vue";
+import { meetupShare } from "../../utils/meetup-share";
+// #ifdef MP-WEIXIN
+import { onShareAppMessage } from "@dcloudio/uni-app";
+// #endif
+import { usePosts, online, savingFavorite, setFavorite } from "../../stores/online";
 import { theme } from "../../theme";
 import { registrationView } from "../../utils/registration-view";
 import { getGroup, myRegistration, isMyHost, statusLabel, meetupState } from "../../stores/meetups";
@@ -18,6 +23,7 @@ const post = computed(() => online[groupId.value]);
 const viewportHeight = ref(uni.getWindowInfo().windowHeight);
 onResize(({ size }) => { if (size) viewportHeight.value = size.windowHeight; });
 const imageFailed = ref(false);
+const showingHost = ref(false);
 const hostFailed = ref(false);
 const group = computed(() => getGroup(groupId.value));
 const registration = computed(() => myRegistration(groupId.value));
@@ -66,7 +72,32 @@ function apply() {
   else if (registration.value && ['review','payment','joined','ongoing'].includes(registration.value.status)) openFlow('my-registrations');
   else if (!closed.value) openFlow('group-apply', groupId.value);
 }
-function hostInfo() { uni.showToast({ title: "局主信息卡片尚未接入", icon: "none" }); }
+// #ifdef MP-WEIXIN
+function navigateToPoint() {
+  const p = post.value;
+  if (p?.latitude == null || p.longitude == null) return;
+  uni.openLocation({ latitude: p.latitude, longitude: p.longitude, name: p.placeName, address: p.area,
+    fail: () => uni.showToast({ title: "无法打开地图，请稍后重试", icon: "none" }) });
+}
+// #endif
+function toggleFavorite() {
+  const item = post.value;
+  if (!item || !ensureLogin("/pages/service-detail/index?id=" + item.id)) return;
+  void setFavorite(item.id, !item.favorited);
+}
+function shareData() { return meetupShare(post.value, group.value?.photos[0]); }
+// #ifdef MP-WEIXIN
+onShareAppMessage(() => shareData());
+// #endif
+// #ifdef H5
+function copyLink() {
+  const link = window.location.origin + window.location.pathname + "#" + shareData().path;
+  uni.setClipboardData({ data: link, showToast: false,
+    success: () => uni.showToast({ title: "活动链接已复制", icon: "none" }),
+    fail: () => uni.showToast({ title: "复制失败，请复制浏览器地址", icon: "none" }),
+  });
+}
+// #endif
 </script>
 
 <template>
@@ -82,10 +113,10 @@ function hostInfo() { uni.showToast({ title: "局主信息卡片尚未接入", i
       <text class="detail-title" :aria-label="group.title">{{ group.title }}</text>
       <view class="detail-tags"><text>{{ group.category }}</text><text v-for="tag in post?.tags || tags[group.category] || []" :key="tag">{{ tag }}</text></view>
       <view class="detail-facts">
-      <button class="detail-host" @tap="hostInfo">
+      <button class="detail-host" @tap="showingHost = true">
         <image v-if="group.hostAvatar && !hostFailed" class="detail-host__avatar" :src="group.hostAvatar" mode="aspectFill" :aria-label="`${group.host}头像`" @error="hostFailed = true" />
         <view v-else class="detail-host__avatar detail-host__initial">{{ group.host.slice(0, 1) }}</view>
-        <view class="detail-host__copy"><text>{{ group.host }}</text><text>发起人</text></view>
+        <view class="detail-host__copy"><text>{{ group.host }}</text><text>发起人</text></view><UiIcon name="chevron" tone="muted" />
       </button>
         <view v-for="fact in facts" :key="fact.key" class="detail-fact"><text class="detail-fact__label">{{ fact.label }}</text><text class="detail-fact__value">{{ fact.value }}</text></view>
       </view>
@@ -94,7 +125,19 @@ function hostInfo() { uni.showToast({ title: "局主信息卡片尚未接入", i
         <view class="detail-enrolled__row"><ParticipantAvatarStack :participants="group.participants" :total="group.joined" /><view class="detail-enrolled__count"><view><text>{{ group.joined }}</text><text> / {{ group.capacity }} 人</text></view><text>{{ remaining ? `还剩 ${remaining} 个名额` : '名额已满' }}</text></view></view>
       </view>
       <view class="detail-about"><text class="detail-heading">活动介绍</text><text class="detail-description">{{ group.description }}</text><GroupPhotoGrid v-if="group.photos.length > 1" class="detail-about__photos" :photos="group.photos.slice(1)" :label="group.category" /></view>
-      <view class="detail-place"><text class="detail-heading">集合地点</text><view><UiIcon name="location" /><view><text>{{ group.area }}</text><text>{{ post?.meeting || info?.meeting }}</text></view></view></view>
+      <view class="detail-place">
+        <text class="detail-heading">集合地点</text>
+        <view>
+          <UiIcon :name="post?.meeting ? 'location' : 'lock'" />
+          <view class="flow-copy">
+            <text>{{ post?.placeName || group.area }}</text>
+            <text v-if="!post?.placeName || post.meeting !== post.placeName">{{ post?.meeting || info?.meeting }}</text>
+          </view>
+          <!-- #ifdef MP-WEIXIN -->
+          <button v-if="post?.placeName" class="flow-button" @tap="navigateToPoint">导航</button>
+          <!-- #endif -->
+        </view>
+      </view>
       <view class="detail-joining"><text class="detail-heading">加入方式</text><text class="detail-description">{{ info?.rule }}</text><view class="detail-rule"><view v-for="step in steps" :key="step.title" class="detail-step"><view class="detail-step__icon"><UiIcon :name="step.icon" /></view><view><text>{{ step.title }}</text><text>{{ step.description }}</text></view></view></view></view>
       <view v-if="post" class="detail-about">
         <text class="detail-heading">活动安排</text>
@@ -106,10 +149,23 @@ function hostInfo() { uni.showToast({ title: "局主信息卡片尚未接入", i
     </view>
     <view v-else class="detail-empty"><text class="detail-heading">{{ loading ? '加载中' : error || '暂未找到这个局' }}</text><text>返回列表，看看其他同城活动。</text><button @tap="back">返回列表</button></view>
     </scroll-view>
-    <view v-if="group" class="detail-actions">
+    <PersonSheet v-if="showingHost && group" :person="{ nickname: group.host, avatar: group.hostAvatar, hostedCount: post?.hostedCount }" role="局主" :activity="group.title" @close="showingHost = false" />
+    <view v-if="group" class="detail-actions" :class="{ 'with-tools': post && !post.cancelled }">
       <view class="detail-price">
         <text class="detail-price__label">{{ group.fund ? '活动基金' : '活动费用' }}</text>
         <view class="detail-price__amount"><text v-if="group.fund" class="detail-price__unit">¥</text><text class="detail-price__value">{{ group.fund || '免费' }}</text><text v-if="group.fund" class="detail-price__unit">/ 人</text></view>
+      </view>
+      <view v-if="post && !post.cancelled" class="detail-tools">
+        <button class="detail-tool" :class="{ saved: post.favorited }" :aria-label="post.favorited ? '取消收藏' : '收藏'" :disabled="savingFavorite(post.id)" @tap="toggleFavorite">
+          <UiIcon name="favorite" :tone="post.favorited ? 'blue' : 'muted'" />
+          <text>{{ post.favorited ? '已收藏' : '收藏' }}</text>
+        </button>
+        <!-- #ifdef MP-WEIXIN -->
+        <button class="detail-tool" open-type="share" aria-label="分享给微信好友"><UiIcon name="share" tone="muted" /><text>分享</text></button>
+        <!-- #endif -->
+        <!-- #ifdef H5 -->
+        <button class="detail-tool" @tap="copyLink"><UiIcon name="share" tone="muted" /><text>复制链接</text></button>
+        <!-- #endif -->
       </view>
       <button class="detail-apply action-accent" :class="{ 'detail-apply--joined': group.isJoinedByMe || closed || full }" :disabled="(closed && !own) || full" @tap="apply"><text>{{ applicationLabel }}</text></button>
     </view>
@@ -128,14 +184,14 @@ function hostInfo() { uni.showToast({ title: "局主信息卡片尚未接入", i
 .detail-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: $font-size-v38rpx; font-weight: $font-weight-v600; line-height: $line-height-v1p4; }
 .detail-tags { display: flex; flex-wrap: wrap; gap: 14rpx; margin-top: 20rpx; }
 .detail-tags text { padding: 7rpx 18rpx; color: $color-primary; background: $color-tag; border-radius: $radius-v999rpx; font-size: $font-size-v23rpx; line-height: $line-height-v1p4; }
-.detail-facts { margin-top: 24rpx; padding: 32rpx 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: center; border-bottom: 1rpx solid $color-border; }
+.detail-facts { margin-top: 24rpx; padding: 32rpx 0; display: grid; grid-template-columns: 1.15fr 1fr; gap: 24rpx; align-items: start; border-bottom: 1rpx solid $color-border; }
 .detail-fact { display: flex; flex-direction: column; align-items: flex-start; gap: 8rpx; min-width: 0; text-align: left; }
-.detail-fact__value { display: block; white-space: nowrap; font-size: $font-size-v28rpx; font-weight: $font-weight-v600; line-height: $line-height-v1p4; }
+.detail-fact__value { display: block; overflow-wrap: anywhere; font-size: $font-size-v28rpx; font-weight: $font-weight-v600; line-height: $line-height-v1p4; }
 .detail-fact__label { display: block; font-size: $font-size-v23rpx; color: $color-textMuted; line-height: $line-height-v1p4; }
-.detail-host { display: flex; align-items: center; justify-content: flex-start; gap: 16rpx; width: 100%; min-width: 0; min-height: 44px; margin: 0; padding: 0; border-radius: $radius-v0; background: transparent; text-align: left; }
+.detail-host { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-start; gap: 16rpx; width: 100%; min-width: 0; min-height: 44px; margin: 0; padding: 0; border-radius: $radius-v0; background: transparent; text-align: left; }
 .detail-host__avatar { display: block; flex: 0 0 80rpx; width: 80rpx; height: 80rpx; border-radius: $radius-v50percent; background: $color-tag; }
 .detail-host__initial { display: flex; align-items: center; justify-content: center; color: $color-primary; font-size: $font-size-v32rpx; }
-.detail-host__copy { display: flex; flex-direction: column; gap: 8rpx; min-width: 0; }
+.detail-host__copy { flex: 1; display: flex; flex-direction: column; gap: 8rpx; min-width: 0; }
 .detail-host__copy text:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: $font-size-v28rpx; font-weight: $font-weight-v600; line-height: $line-height-v1p4; color: $color-text; }
 .detail-host__copy text:last-child { font-size: $font-size-v23rpx; line-height: $line-height-v1p4; color: $color-textMuted; }
 .detail-enrolled { padding: 30rpx 0; border-bottom: 1rpx solid $color-border; }
@@ -151,7 +207,7 @@ function hostInfo() { uni.showToast({ title: "局主信息卡片尚未接入", i
 .detail-place { padding: 30rpx 0; border-top: 1rpx solid $color-border; border-bottom: 1rpx solid $color-border; }
 .detail-place > view { display: flex; gap: 20rpx; margin-top: 20rpx; }
 .detail-place text:not(.detail-heading) { display: block; font-size: $font-size-v28rpx; line-height: $line-height-v1p5; }
-.detail-place > view text:last-child { margin-top: 8rpx; color: $color-textMuted; font-size: $font-size-v24rpx; }
+.detail-place > view text + text { margin-top: 8rpx; color: $color-textMuted; font-size: $font-size-v24rpx; }
 .detail-joining { padding-top: 30rpx; }
 .detail-rule { display: flex; flex-direction: column; gap: 24rpx; margin-top: 20rpx; padding: 26rpx; border-radius: $radius-v24rpx; background: $color-input; }
 .detail-step { display: flex; align-items: flex-start; gap: 20rpx; }
@@ -168,6 +224,10 @@ function hostInfo() { uni.showToast({ title: "局主信息卡片尚未接入", i
 .detail-price__value { color: $color-accent; font-size: $font-size-v42rpx; font-weight: $font-weight-v700; line-height: $line-height-v1p3; }
 .detail-price__unit { color: $color-accent; font-size: $font-size-v22rpx; line-height: $line-height-v1p4; }
 .detail-actions button { height: 96rpx; margin: 0; padding: 0 28rpx; display: flex; justify-content: center; align-items: center; border-radius: $radius-v28rpx; color: $color-accentForeground; background: $color-accent; font-size: $font-size-v29rpx; font-weight: $font-weight-v600; line-height: $line-height-v1p3; }
+.detail-actions.with-tools { grid-template-columns: minmax(144rpx, 1fr) auto minmax(256rpx, 1.6fr); gap: 12rpx; }
+.detail-tools { display: flex; }
+.detail-tools .detail-tool { flex-direction: column; gap: 4rpx; width: 106rpx; padding: 0; color: $color-textMuted; background: transparent; font-size: $font-size-v21rpx; font-weight: $font-weight-v600; }
+.detail-tools .saved { color: $color-primary; background: $color-tag; }
 .detail-actions button:active { opacity: .8; }
 .detail-actions .detail-apply--joined { color: $color-textMuted; background: $color-card; opacity: 1; }
 .hero-button, .detail-actions button { border: 0; }

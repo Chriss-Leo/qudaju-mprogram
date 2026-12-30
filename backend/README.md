@@ -96,20 +96,27 @@ GOWORK=off go vet ./...
 
 ## 活动与报名
 
-新库使用 `script/pg.sql`。已有 003 的库在 qudaju 数据库依次执行 `script/004_meetups.up.sql` 和 `script/005_chat.up.sql`，已有 004 的库只需执行 005。迁移后重新启动 identity。启动会检查新表，服务不会自动修改表结构。微信小程序开发环境和 H5 共用 `VITE_IDENTITY_BASE_URL`。
+新库使用 `script/pg.sql`。从 003 起升级时，按顺序执行缺少的迁移 `script/004_meetups.up.sql`、`script/005_chat.up.sql`、`script/006_favorites.up.sql`、`script/007_locations.up.sql`。迁移后重新启动 identity。启动会检查新表，服务不会自动修改表结构。微信小程序开发环境和 H5 共用 `VITE_IDENTITY_BASE_URL`。
 
 | 路由 | 作用 |
 | --- | --- |
-| GET /v1/meetups | 公开列表，按创建时间倒序。offset 从 0 起，每页 50 条。登录后 scope=hosted 或 mine 可查发起或报名历史 |
+| POST /v1/meetup-discovery | 可匿名，JSON 传 latitude、longitude 和 offset。返回与发现列表相同的活动和可选的 distanceM，单位为米 |
+| GET /v1/meetups | 公开列表，按创建时间倒序。offset 从 0 起，每页 50 条。登录后 scope=hosted 或 mine 可查发起或报名历史，scope=favorites 按收藏时间倒序返回未取消的收藏。favorited 为本人收藏状态，hostedCount 为局主未取消的发起场次 |
 | GET /v1/meetups/:id | 返回包含单个活动的数组，集合细节仅对局主、正式成员、收费审核通过待付款者开放。取消后仅局主保留集合细节 |
 | POST /v1/meetup-images | 登录后使用 multipart 字段 image，最大 10 MiB，JPEG、PNG 或 WebP，最长边 8192 像素，最多 2000 万像素。服务解码并重编码为 JPEG |
 | GET /v1/meetup-images/:name | 只读已绑定且活动未取消的图片，文件位于 media.avatar_dir 下的 meetups 子目录 |
 | POST /v1/meetups | 使用 requestId 对同一局主的创建请求去重。pictures 是上传返回的有序文件名数组，首图为封面，最多 9 张 |
 | POST /v1/meetups/:id | 局主凭 revision 修改，活动开始或存在有效申请、待付款、已加入成员时禁止修改 |
-| GET /v1/meetups/:id/members | 仅局主可读报名人昵称、头像、留言和状态 |
-| POST /v1/meetups/:id/action | action 取 apply（带 revision、可选 note）、withdraw、approve 或 reject（带字符串 userId）、cancel |
+| GET /v1/meetups/:id/members | 仅局主可读报名人昵称、头像、发起场次、留言和状态 |
+| POST /v1/meetups/:id/action | action 取 apply（带 revision、可选 note）、withdraw、approve 或 reject（带字符串 userId）、cancel、favorite 或 unfavorite。收藏与取消收藏按登录身份幂等处理，不改变报名关系 |
 
 所有写请求使用登录会话。活动时间按北京时间传输，格式为 YYYY-MM-DD HH:mm。feeCents 为整数分，capacity 为招募名额，不计局主。收费活动不提供付款确认接口。发布失败产生的未绑定图片暂不公开，未启用定时清理。部署时需要持久化媒体目录。
+
+### 地图选点和距离
+
+活动保存时可传 city、district。使用微信选点时需同时传 city、placeName、latitude、longitude（GCJ-02），编辑清除标记时省略点名及坐标。area 为公开区域，meeting 为私密集合说明。点名和坐标仅在可查看集合信息的详情响应中返回。未选点的活动没有 distanceM。
+
+发现请求在 JSON 正文传入近似位置，不保存用户位置。计算时两端经纬度各取三位小数，球面直线距离取整到百米。客户端拉取各页后做范围筛选和推荐。请避免在生产环境记录请求正文。可用 `node scripts/check-location.cjs` 检查筛选、推荐及拒绝定位行为。
 
 ## 消息与私聊
 

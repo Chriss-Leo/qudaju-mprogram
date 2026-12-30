@@ -5,13 +5,18 @@ import FlowShell from "../../components/FlowShell.vue";
 import BottomSheet from "../../components/BottomSheet.vue";
 import UiIcon from "../../components/UiIcon.vue";
 import { authState } from "../../stores/auth";
-import { categories, emptyForm, timeError, locationError, countError, signupError, contentError, library, saveLocal, removeImage } from "../../stores/publish";
+import { type Form, categories, emptyForm, timeError, locationError, countError, signupError, contentError, library, saveLocal, removeImage } from "../../stores/publish";
 import { fetchPost, publishPost, isRemote, media, type Post } from "../../stores/online";
 import { clearPublishedDraft } from "../../stores/publish";
 import { flowBack, flowError } from "../../utils/flow-navigation";
+import PlaceEditor from "../../components/PlaceEditor.vue";
 import { withNativeLoading } from "../../utils/loading";
 
-const titles = { edit: "发布组局", signup: "报名设置", preview: "组局预览", done: "发布结果", detail: "本机组局" };
+let nativeMap = false;
+// #ifdef MP-WEIXIN
+nativeMap = true;
+// #endif
+const titles = { location: "确认活动地点", edit: "发布组局", signup: "报名设置", preview: "组局预览", done: "发布结果", detail: "本机组局" };
 type Step = keyof typeof titles;
 const step = ref<Step>("edit");
 const f = ref(emptyForm());
@@ -32,11 +37,22 @@ const period = computed(() => f.value.start && f.value.end
 const fee = computed(() => f.value.paid ? "¥" + f.value.price + " / 人" : "免费");
 const checks = { time: timeError, location: locationError, count: countError, signup: signupError };
 type Setting = keyof typeof checks;
-const sheet = ref<Exclude<Setting, "signup"> | null>(null);
-const sheetTitles = { time: "活动时间", location: "活动地点", count: "招募人数" };
+const sheet = ref<"time" | "count" | "tags" | null>(null);
+const sheetTitles = { tags: "分类与兴趣标签", time: "活动时间", count: "招募人数" };
+const publicArea = computed(() => {
+  const { city, area } = f.value;
+  return city && !area.startsWith(city) ? city + " · " + area : area;
+});
+function updatePlace(patch: Partial<Form>) {
+  if (patch.placeName === "") {
+    pointAddress.value = "";
+    f.value.latitude = f.value.longitude = undefined;
+  }
+  Object.assign(f.value, patch);
+}
 const rows = computed(() => [
   { key: "time", icon: "calendar", label: "活动时间", value: period.value },
-  { key: "location", icon: "location", label: "活动地点", value: f.value.area || "请填写" },
+  { key: "location", icon: "location", label: "活动地点", value: publicArea.value || "选择地点" },
   { key: "count", icon: "people", label: "招募人数", value: f.value.count ? f.value.count + " 人" : "请填写" },
   { key: "signup", icon: "settings", label: "报名设置", value: (f.value.review ? "局主审核" : "直接加入") + " · " + fee.value },
 ] as const);
@@ -50,6 +66,7 @@ onLoad(options => {
     sheet.value = null;
     original.value = undefined;
     postedId.value = "";
+    pointAddress.value = "";
     f.value = emptyForm();
     if (!uid) return;
     const data = library(uid);
@@ -60,7 +77,9 @@ onLoad(options => {
         if (!post.own || post.cancelled || post.ended) throw Error("无法编辑该活动");
         original.value = post;
         const { title, body, category, tags, start, end, deadline, area, meeting, review, usage } = post;
-        f.value = { title, body, category, tags, start, end, deadline, area, meeting, review, usage,
+        f.value = { city: post.city || "", district: post.district || "", placeName: post.placeName || "",
+          latitude: post.latitude, longitude: post.longitude, title, body, category, tags, start, end, deadline, area,
+          meeting: post.placeName === meeting ? "" : meeting, review, usage,
           pictures: post.pictures.map(media), count: String(post.capacity), paid: post.feeCents > 0, price: String(post.feeCents / 100) };
       } catch (e) { flowError(e); flowBack(); }
       finally { busy.value = false; }
@@ -71,16 +90,60 @@ onLoad(options => {
       step.value = "detail";
     } else {
       step.value = "edit";
-      if (data.draft) { f.value = data.draft; toast("已恢复本机草稿"); }
+      if (data.draft) { f.value = { ...emptyForm(), ...data.draft }; toast("已恢复本机草稿"); }
     }
     baseline = JSON.stringify(f.value);
   }, { immediate: true });
 });
 
+const pointAddress = ref("");
+const visibility = computed(() => f.value.review ? "审核通过后" : f.value.paid ? "付款成功后" : "报名成功后");
+const picking = ref(false);
+let beforeAddress = "";
 let beforeSettings = emptyForm();
+function chooseTags() {
+  beforeSettings = { ...f.value, tags: [...f.value.tags] };
+  sheet.value = "tags";
+}
+async function pickPoint() {
+  // #ifdef MP-WEIXIN
+  if (picking.value) return;
+  const form = f.value;
+  const from = step.value;
+  picking.value = true;
+  try {
+    const point = await uni.chooseLocation(form.latitude != null && form.longitude != null
+      ? { latitude: form.latitude, longitude: form.longitude } : {});
+    if (form !== f.value || from !== step.value) return;
+    if (!Number.isFinite(point.latitude) || !Number.isFinite(point.longitude)) return toast("选点失败，请重新选择");
+    const moved = form.latitude != null && (form.latitude !== point.latitude || form.longitude !== point.longitude);
+    if (moved && form.meeting.trim()) {
+      const result = await uni.showModal({ title: "更换集合点？", content: "原来的碰面说明将清除，请核对新地点和公开范围。", confirmText: "更换" });
+      if (!result.confirm || form !== f.value || from !== step.value) return;
+    }
+    if (from === "edit") settings("location");
+    if (moved) {
+      form.meeting = "";
+      if (!form.district || !point.address?.includes(form.district)) {
+        form.city = form.district = form.area = "";
+      }
+    }
+    pointAddress.value = point.address?.trim() || "";
+    form.placeName = point.name?.trim() || pointAddress.value || "地图标记点";
+    form.latitude = point.latitude;
+    form.longitude = point.longitude;
+  } catch (e) {
+    if (!String((e as {errMsg?:string})?.errMsg).includes("cancel")) toast("地图暂时无法打开，可手动填写");
+  } finally { picking.value = false; }
+  // #endif
+  // #ifndef MP-WEIXIN
+  settings("location");
+  // #endif
+}
 function settings(s: Setting) {
+  beforeAddress = pointAddress.value;
   beforeSettings = { ...f.value };
-  if (s === "signup") step.value = s;
+  if (s === "signup" || s === "location") step.value = s;
   else sheet.value = s;
 }
 function back() {
@@ -92,6 +155,7 @@ function back() {
   }
   if (step.value === "done" || step.value === "detail") return flowBack();
   if (step.value !== "edit") {
+    if (step.value === "location") pointAddress.value = beforeAddress;
     if (step.value !== "preview") f.value = beforeSettings;
     step.value = "edit";
     return;
@@ -164,7 +228,13 @@ function adjustCount(delta: number) {
   if (Number.isSafeInteger(count) && count > 0) f.value.count = String(count);
 }
 function complete() {
-  const error = checks[sheet.value || "signup"](f.value);
+  if (picking.value) return;
+  if (sheet.value === "tags") {
+    if (!f.value.category || !f.value.tags.length) return toast("请选择分类和至少一个标签");
+    sheet.value = null;
+    return;
+  }
+  const error = checks[sheet.value || (step.value === "location" ? "location" : "signup")](f.value);
   if (error) return toast(error);
   sheet.value = null;
   step.value = "edit";
@@ -212,7 +282,7 @@ function viewPublished() { uni.redirectTo({ url: "/pages/service-detail/index?id
 
 <template>
   <FlowShell :key="step" :title="titles[step]" custom-back @back="back">
-    <view class="publish">
+    <view class="publish" :class="{ locating: step === 'location' }">
       <template v-if="step === 'edit'">
         <view class="photos">
           <view v-for="(src,i) in f.pictures" :key="i" class="tile" @tap="arrange(i)">
@@ -224,9 +294,40 @@ function viewPublished() { uni.redirectTo({ url: "/pages/service-detail/index?id
             <text class="plus">＋</text><text>{{ f.pictures.length }} / 9</text>
           </button>
         </view>
-        <text class="flow-muted">{{ f.pictures.length ? '点击图片预览、调整顺序或更换封面' : '可拍照或从相册选择，首张作为封面' }}</text>
+        <text class="flow-muted" v-if="!f.pictures.length">可拍照或从相册选择，首张作为封面</text>
         <input v-model="f.title" class="title" placeholder="给这场局起个名字" :maxlength="-1" />
         <textarea v-model="f.body" class="body" placeholder="介绍玩法、行程和需要带的东西" auto-height :maxlength="-1" />
+        <button aria-label="编辑分类与兴趣标签" class="choices tag-edit" @tap="chooseTags">
+          <text v-if="!f.category" class="chip selected">＋ 选择分类与标签</text>
+          <text v-else class="chip selected">{{ f.category }}</text>
+          <text v-for="t in f.tags" :key="t" class="chip selected">{{ t }}</text>
+        </button>
+        <view class="divider" />
+        <template v-for="row in rows" :key="row.icon">
+          <!-- #ifdef MP-WEIXIN -->
+          <view v-if="row.key === 'location'" class="place-block">
+            <view class="setting place-heading">
+              <UiIcon name="location" /><text>活动地点</text>
+              <button class="manual" @tap="settings('location')"><UiIcon name="edit" />{{ f.placeName || f.meeting ? '编辑地点' : '手动填写' }}</button>
+            </view>
+            <button class="map-entry" :disabled="picking" @tap="f.placeName ? settings('location') : pickPoint()">
+              <view class="map-copy">
+                <view class="map-title"><text>{{ f.placeName || '在地图上选点' }}</text><UiIcon name="chevron" /></view>
+                <text class="map-hint">{{ f.placeName ? publicArea : '搜地点，或拖动地图选位置' }}</text>
+              </view>
+              <image src="/static/ui-icons/map-entry.svg" mode="aspectFit" class="map-art" />
+            </button>
+            <view class="place-privacy"><UiIcon name="lock" tone="muted" />具体集合点仅{{ visibility }}可见</view>
+          </view>
+          <!-- #endif -->
+          <button v-if="row.key !== 'location' || !nativeMap" class="setting" @tap="settings(row.key)">
+            <UiIcon :name="row.icon" /><text>{{ row.label }}</text><text class="value">{{ row.value }}</text>
+            <image class="arrow" src="/static/ui-icons/chevron-muted.svg" />
+          </button>
+        </template>
+        <text class="flow-muted">{{ original ? '已有有效报名或申请时无法修改活动。' : '草稿仅保存在本机，确认发布后活动将公开。' }}</text>
+        <BottomSheet :visible="!!sheet" :title="sheet ? sheetTitles[sheet] : ''" @close="back">
+          <template v-if="sheet === 'tags'">
         <text class="heading">活动分类</text>
         <view class="choices">
           <button v-for="c in categoryList" :key="c" class="chip" :class="{selected:f.category === c}" @tap="chooseCategory(c)">{{ c }}</button>
@@ -236,14 +337,8 @@ function viewPublished() { uni.redirectTo({ url: "/pages/service-detail/index?id
           <button v-for="tag in categories[f.category]" :key="tag" class="chip" :class="{selected:f.tags.includes(tag)}" @tap="toggleTag(tag)">{{ tag }}</button>
         </view>
         <text v-else class="flow-muted">先选活动分类，再选 1～3 个标签</text>
-        <view class="divider" />
-        <button v-for="row in rows" :key="row.icon" class="setting" @tap="settings(row.key)">
-          <UiIcon :name="row.icon" /><text>{{ row.label }}</text><text class="value">{{ row.value }}</text>
-          <image class="arrow" src="/static/ui-icons/chevron-muted.svg" />
-        </button>
-        <text class="flow-muted">{{ original ? '已有有效报名或申请时无法修改活动。' : '草稿仅保存在本机，确认发布后活动将公开。' }}</text>
-        <BottomSheet :visible="!!sheet" :title="sheet ? sheetTitles[sheet] : ''" @close="back">
-          <template v-if="sheet === 'time'">
+          </template>
+          <template v-else-if="sheet === 'time'">
             <view v-for="item in dates" :key="item.key">
               <text class="heading">{{ item.label }}</text>
               <view class="field line">
@@ -257,13 +352,6 @@ function viewPublished() { uni.redirectTo({ url: "/pages/service-detail/index?id
               </view>
             </view>
           </template>
-          <template v-else-if="sheet === 'location'">
-            <text class="heading">公开区域或公共场所</text>
-            <input v-model="f.area" class="field" placeholder="例如：徐汇区 · 武康路" />
-            <text class="heading">集合细节</text>
-            <input v-model="f.meeting" class="field" placeholder="具体集合点和碰面方式" />
-            <view class="flow-muted privacy"><UiIcon name="lock" />{{ f.review ? '审核通过后可见' : '报名成功后可见' }}</view>
-          </template>
           <view v-else-if="sheet === 'count'" class="field line capacity">
             <button aria-label="减少人数" :disabled="+f.count <= 1" @tap="adjustCount(-1)">−</button>
             <input v-model="f.count" type="number" placeholder="填写人数" confirm-type="done" @confirm="complete" />
@@ -273,6 +361,7 @@ function viewPublished() { uni.redirectTo({ url: "/pages/service-detail/index?id
         </BottomSheet>
       </template>
 
+      <PlaceEditor v-else-if="step === 'location'" :form="f" :address="pointAddress" :visibility="visibility" @change="updatePlace" @pick="pickPoint" />
       <template v-else-if="step === 'signup'">
         <text class="heading">报名方式</text>
         <view class="choices">
@@ -301,7 +390,7 @@ function viewPublished() { uni.redirectTo({ url: "/pages/service-detail/index?id
         <text class="flow-muted">可在「我发起的」中管理活动和报名。</text>
         <view class="ticket">
           <image v-if="f.pictures.length" :src="f.pictures[0]" mode="aspectFill" />
-          <view class="flow-copy"><text class="flow-name">{{ f.title }}</text><text class="flow-muted">{{ period }}</text><text class="flow-muted">{{ f.area }}</text></view>
+          <view class="flow-copy"><text class="flow-name">{{ f.title }}</text><text class="flow-muted">{{ period }}</text><text class="flow-muted">{{ publicArea }}</text></view>
         </view>
       </view>
 
@@ -341,7 +430,7 @@ function viewPublished() { uni.redirectTo({ url: "/pages/service-detail/index?id
           <button class="action-accent" @tap="viewPublished">查看活动</button>
         </template>
         <button v-else-if="step === 'detail'" class="secondary" @tap="back">返回</button>
-        <button v-else class="action-accent" @tap="complete">完成</button>
+        <button v-else class="action-accent" @tap="complete">{{ step === 'location' ? '确认使用这个地点' : '完成' }}</button>
       </view>
     </template>
   </FlowShell>
@@ -356,7 +445,7 @@ function viewPublished() { uni.redirectTo({ url: "/pages/service-detail/index?id
 }
 button { margin: 0; padding: 0; border: 0; line-height: $line-height-v1p5; }
 button::after { border: 0; }
-.photos, .choices, .line, .actions, .setting, .ticket, .privacy {
+.photos, .choices, .line, .actions, .setting, .ticket {
   display: flex;
   align-items: center;
   gap: 16rpx;
@@ -384,13 +473,28 @@ button::after { border: 0; }
 .plus { font-size: $font-size-v48rpx; }
 .title, .heading { display: block; margin: 32rpx 0 16rpx; font-weight: $font-weight-v600; }
 .title { font-size: $font-size-v42rpx; min-height: 64rpx; }
-.body { width: 100%; min-height: 156rpx; font-size: $font-size-v30rpx; line-height: $line-height-v1p6; }
+.body { width: 100%; min-height: 92rpx; font-size: $font-size-v30rpx; line-height: $line-height-v1p6; }
 .line { justify-content: space-between; }
 .line .heading { margin-top: 0; }
 .choices { margin: 12rpx 0 32rpx; gap: 12rpx; }
 .chip { background: $color-card; padding: 12rpx 22rpx; border-radius: $radius-v20rpx; color: $color-text; font-size: $font-size-v28rpx; }
 .selected, .mark { color: $color-primary; background: $color-tag; font-weight: $font-weight-v600; }
-.divider { height: 16rpx; background: $color-card; margin: 32rpx -36rpx 0; }
+.divider { height: 1px; background: $color-registrationMuted; margin: 24rpx 0 0; }
+.tag-edit { width: 100%; min-height: 44px; background: transparent; margin: 10rpx 0 0; }
+.tag-edit .chip { padding: 9rpx 18rpx; font-size: $font-size-v25rpx; border-radius: $radius-v16rpx; }
+.locating { padding: 0; }
+.place-block { border-bottom: 1px solid $color-registrationMuted; }
+.place-block .place-heading { border: 0; min-height: 96rpx; font-weight: $font-weight-v600; }
+.manual, .map-title, .map-entry, .place-privacy { display: flex; align-items: center; gap: 8rpx; }
+.place-block .manual { margin-left: auto; min-height: 44px; background: transparent; color: $color-primary; font-size: $font-size-v27rpx; }
+.manual :deep(.ui-icon), .map-title :deep(.ui-icon), .place-privacy :deep(.ui-icon) { width: 30rpx; height: 30rpx; }
+.place-block .map-entry { width: 100%; justify-content: space-between; padding: 6rpx 10rpx 6rpx 32rpx; text-align: left; color: $color-primary; background: linear-gradient(108deg, $color-input, $color-mapWash); border-radius: $radius-v34rpx; }
+.map-copy { min-width: 0; flex: 1; }
+.map-title { font-size: $font-size-v34rpx; font-weight: $font-weight-v600; }
+.map-title text, .map-hint { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.map-hint { display: block; margin-top: 8rpx; font-size: $font-size-v24rpx; }
+.map-art { width: 276rpx; height: 192rpx; flex-shrink: 0; }
+.place-privacy { min-height: 84rpx; font-size: $font-size-v24rpx; color: $color-textMuted; }
 .setting {
   width: 100%;
   min-height: 104rpx;

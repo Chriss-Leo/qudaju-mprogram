@@ -11,6 +11,7 @@ export const categories: Record<string, string[]> = {
 export function emptyForm() {
   return {
     pictures: [] as string[], title: "", body: "", category: "", tags: [] as string[],
+    city: "", district: "", placeName: "", latitude: undefined as number | undefined, longitude: undefined as number | undefined,
     start: "", end: "", deadline: "", count: "", area: "", meeting: "",
     review: true, paid: false, price: "", usage: "",
   };
@@ -29,8 +30,9 @@ export function countError(f: Form) {
   if (!/^[1-9]\d*$/.test(f.count) || !Number.isSafeInteger(+f.count)) return "招募人数请填写正整数";
 }
 export function locationError(f: Form) {
+  if ((f.placeName || f.district) && !f.city?.trim()) return "请选择活动城市";
   if (!f.area.trim()) return "请填写公开区域或公共场所";
-  if (!f.meeting.trim()) return "请填写集合细节";
+  if (!f.meeting.trim() && !f.placeName?.trim()) return "请在地图选点或填写集合地点";
 }
 export function signupError(f: Form) {
   if (!f.paid) return;

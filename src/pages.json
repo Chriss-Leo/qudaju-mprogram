@@ -51,6 +51,10 @@
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "我的报名", "disableScroll": true }
     },
     {
+      "path": "pages/favorites/index",
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "我的收藏", "disableScroll": true }
+    },
+    {
       "path": "pages/my-hosted/index",
       "style": { "navigationStyle": "custom", "navigationBarTitleText": "我发起的", "disableScroll": true }
     },

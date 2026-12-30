@@ -50,6 +50,12 @@ func run() error {
 			return errors.New("meetup migration missing; apply 004_meetups.up.sql")
 		}
 	}
+	if !db.Migrator().HasColumn("public.meetup", "place_name") {
+		return errors.New("location migration missing; apply 007_locations.up.sql")
+	}
+	if !db.Migrator().HasTable("public.meetup_favorite") {
+		return errors.New("favorite migration missing; apply 006_favorites.up.sql")
+	}
 	for _, table := range []string{"chat_thread", "chat_message", "meetup_notice", "chat_block", "chat_report"} {
 		if !db.Migrator().HasTable("public." + table) {
 			return errors.New("chat migration missing; apply 005_chat.up.sql")

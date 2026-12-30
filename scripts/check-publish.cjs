@@ -43,6 +43,8 @@ async function run() {
   assert(store.timeError({ ...form, deadline: form.end }));
   assert(store.countError({ ...form, count: '0' }));
   assert(store.locationError({ ...form, meeting: '' }));
+  assert(!store.locationError({ ...form, meeting: '', city: '上海', placeName: '武康大楼', latitude: 31.2, longitude: 121.43 }));
+  assert(store.locationError({ ...form, meeting: '', city: '', placeName: '武康大楼' }));
   assert(!store.countError({ ...store.emptyForm(), count: '5' }));
   assert(!store.locationError({ ...store.emptyForm(), area: '徐汇区', meeting: '路牌下' }));
   assert(!store.timeError({ ...form, area: '', count: '' }));

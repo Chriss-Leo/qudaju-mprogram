@@ -1,6 +1,6 @@
 import { isAuthenticated, restoreAuth } from "../stores/auth";
 
-const protectedPaths = new Set(["publish", "profile", "my-registrations", "my-hosted", "group-members", "messages", "chat-invitation", "chat", "group-apply", "order-submit", "order-detail", "provider"]);
+const protectedPaths = new Set(["publish", "profile", "my-registrations", "my-hosted", "favorites", "group-members", "messages", "chat-invitation", "chat", "group-apply", "order-submit", "order-detail", "provider"]);
 export function requiresLogin(url: string) { const path = url.split("?")[0].replace(/^\//, ""); return protectedPaths.has(path.split("/")[1]); }
 export function safeReturnURL(value: string) {
   // Some runtimes leave the encoded next parameter intact in onLoad.

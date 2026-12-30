@@ -125,3 +125,21 @@ INSERT INTO public.base_language(code,en,zh) VALUES
  ('chat_failed','Chat temporarily unavailable','消息服务暂不可用')
 ON CONFLICT(code) DO NOTHING;
 COMMIT;
+BEGIN;
+CREATE TABLE IF NOT EXISTS public.meetup_favorite (
+ user_id BIGINT NOT NULL REFERENCES public.auth_user(id),
+ meetup_id TEXT NOT NULL REFERENCES public.meetup(id) ON DELETE CASCADE,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ PRIMARY KEY(user_id,meetup_id)
+);
+CREATE INDEX IF NOT EXISTS meetup_favorite_recent ON public.meetup_favorite(user_id,created_at DESC,meetup_id DESC);
+CREATE INDEX IF NOT EXISTS meetup_public_host ON public.meetup(owner_id) WHERE NOT cancelled;
+COMMIT;
+BEGIN;
+ALTER TABLE public.meetup
+ ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT '',
+ ADD COLUMN IF NOT EXISTS district TEXT NOT NULL DEFAULT '',
+ ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION,
+ ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION,
+ ADD COLUMN IF NOT EXISTS place_name TEXT NOT NULL DEFAULT '';
+COMMIT;

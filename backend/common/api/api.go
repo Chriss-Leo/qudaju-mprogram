@@ -13,6 +13,7 @@ const (
 )
 
 const (
+	Discovery     = "/meetup-discovery"
 	Meetups       = "/meetups"
 	Meetup        = "/meetups/:id"
 	MeetupUpload  = "/meetup-images"

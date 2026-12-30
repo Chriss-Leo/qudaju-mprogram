@@ -50,6 +50,10 @@
     "quickapp" : {},
     /* 小程序特有相关 */
     "mp-weixin" : {
+        "permission": {
+            "scope.userLocation": { "desc": "用于计算附近组局距离和选择活动集合点" }
+        },
+        "requiredPrivateInfos": ["getLocation", "chooseLocation"],
         "appid" : "wx2cf2606c01e6d030",
         "setting" : {
             "urlCheck" : false

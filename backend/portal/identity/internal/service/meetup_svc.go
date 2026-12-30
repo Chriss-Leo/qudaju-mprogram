@@ -13,6 +13,7 @@ import (
 	"image"
 	"image/jpeg"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -27,6 +28,11 @@ type MeetupSvc struct {
 	Dir  string
 }
 type MeetupInput struct {
+	City      string   `json:"city"`
+	District  string   `json:"district"`
+	PlaceName string   `json:"placeName,omitempty"`
+	Latitude  *float64 `json:"latitude,omitempty"`
+	Longitude *float64 `json:"longitude,omitempty"`
 	RequestID string   `json:"requestId,omitempty"`
 	Revision  int      `json:"revision"`
 	Title     string   `json:"title"`
@@ -45,6 +51,9 @@ type MeetupInput struct {
 	Usage     string   `json:"usage"`
 }
 type MeetupView struct {
+	DistanceM   *int `json:"distanceM,omitempty"`
+	HostedCount int  `json:"hostedCount"`
+	Favorited   bool `json:"favorited"`
 	MeetupInput
 	ID         string `json:"id"`
 	Host       string `json:"host"`
@@ -88,6 +97,17 @@ func meetupErr(err error) error {
 	return errs.NewBizError(errors.New("meetup storage failure"), "meetup_failed")
 }
 func (s MeetupSvc) Save(ctx context.Context, uid int64, id string, in MeetupInput) (string, error) {
+	in.City = strings.TrimSpace(in.City)
+	in.District = strings.TrimSpace(in.District)
+	in.PlaceName = strings.TrimSpace(in.PlaceName)
+	if utf8.RuneCountInString(in.City) > 40 || utf8.RuneCountInString(in.District) > 40 || utf8.RuneCountInString(in.PlaceName) > 150 || (in.District != "" && in.City == "") {
+		return "", invalid()
+	}
+	if in.Latitude != nil || in.Longitude != nil || in.PlaceName != "" {
+		if !validPoint(in.Latitude, in.Longitude) || in.City == "" || in.PlaceName == "" {
+			return "", invalid()
+		}
+	}
 	start, e1 := time.ParseInLocation(layout, in.Start, cn)
 	end, e2 := time.ParseInLocation(layout, in.End, cn)
 	deadline, e3 := time.ParseInLocation(layout, in.Deadline, cn)
@@ -125,7 +145,7 @@ func (s MeetupSvc) Save(ctx context.Context, uid int64, id string, in MeetupInpu
 		}
 	}
 	m := model.Meetup{ID: id, OwnerID: uid, RequestID: in.RequestID,
-		Title: strings.TrimSpace(in.Title), Body: in.Body, Category: in.Category,
+		City: in.City, District: in.District, Latitude: in.Latitude, Longitude: in.Longitude, PlaceName: in.PlaceName, Title: strings.TrimSpace(in.Title), Body: in.Body, Category: in.Category,
 		Tags: in.Tags, Pictures: append([]string{}, in.Pictures...),
 		StartsAt: start, EndsAt: end, Deadline: deadline,
 		Area: in.Area, Meeting: in.Meeting, Capacity: in.Capacity, Review: in.Review,
@@ -137,7 +157,36 @@ func (s MeetupSvc) Save(ctx context.Context, uid int64, id string, in MeetupInpu
 	return m.ID, meetupErr(err)
 }
 func (s MeetupSvc) List(ctx context.Context, uid int64, id, scope string, offset int) ([]MeetupView, error) {
-	if offset < 0 || scope != "" && scope != "hosted" && scope != "mine" || scope != "" && uid == 0 {
+	return s.list(ctx, uid, id, scope, offset, nil)
+}
+
+type Discovery struct {
+	Latitude  *float64 `json:"latitude"`
+	Longitude *float64 `json:"longitude"`
+	Offset    int      `json:"offset"`
+}
+
+func validPoint(lat, lon *float64) bool {
+	return lat != nil && lon != nil && math.Abs(*lat) <= 90 && math.Abs(*lon) <= 180
+}
+
+// Snap both points to a grid before computing distances. Repeated searches
+// from different origins must not reveal the exact meeting coordinates.
+func distanceM(lat, lon, otherLat, otherLon float64) int {
+	rad := func(v float64) float64 { return math.Round(v*1000) / 1000 * math.Pi / 180 }
+	a, b := rad(lat), rad(otherLat)
+	x, y := math.Sin((b-a)/2), math.Sin((rad(otherLon)-rad(lon))/2)
+	meters := 12742000 * math.Asin(math.Min(1, math.Sqrt(x*x+math.Cos(a)*math.Cos(b)*y*y)))
+	return int(math.Round(meters/100)) * 100
+}
+func (s MeetupSvc) Discover(ctx context.Context, uid int64, d Discovery) ([]MeetupView, error) {
+	if !validPoint(d.Latitude, d.Longitude) {
+		return nil, invalid()
+	}
+	return s.list(ctx, uid, "", "", d.Offset, &d)
+}
+func (s MeetupSvc) list(ctx context.Context, uid int64, id, scope string, offset int, d *Discovery) ([]MeetupView, error) {
+	if offset < 0 || scope != "" && scope != "hosted" && scope != "mine" && scope != "favorites" || scope != "" && uid == 0 {
 		return nil, invalid()
 	}
 	rows, err := s.Repo.List(ctx, uid, id, scope, offset)
@@ -147,16 +196,23 @@ func (s MeetupSvc) List(ctx context.Context, uid int64, id, scope string, offset
 	out := make([]MeetupView, 0, len(rows))
 	now := time.Now()
 	for _, r := range rows {
-		v := MeetupView{ID: r.ID, Host: r.Host, HostAvatar: r.HostAvatar, Own: r.OwnerID == uid, Joined: r.Joined,
+		v := MeetupView{HostedCount: r.HostedCount, Favorited: r.Favorited, ID: r.ID, Host: r.Host, HostAvatar: r.HostAvatar, Own: r.OwnerID == uid, Joined: r.Joined,
 			Status: r.Status, Cancelled: r.Cancelled,
 			Closed: r.Cancelled || !now.Before(r.Deadline), Ended: !now.Before(r.EndsAt)}
-		v.MeetupInput = MeetupInput{Title: r.Title, Body: r.Body,
+		v.MeetupInput = MeetupInput{City: r.City, District: r.District, Title: r.Title, Body: r.Body,
 			Category: r.Category, Tags: r.Tags, Pictures: r.Pictures,
 			Start: r.StartsAt.In(cn).Format(layout), End: r.EndsAt.In(cn).Format(layout),
 			Deadline: r.Deadline.In(cn).Format(layout), Area: r.Area, Capacity: r.Capacity,
 			Review: r.Review, FeeCents: r.FeeCents, Usage: r.Usage, Revision: r.Revision}
+		if d != nil && validPoint(r.Latitude, r.Longitude) {
+			meters := distanceM(*d.Latitude, *d.Longitude, *r.Latitude, *r.Longitude)
+			v.DistanceM = &meters
+		}
 		if v.Own || !r.Cancelled && (r.Status == "joined" || r.Review && r.Status == "payment") {
 			v.Meeting = r.Meeting
+			if id != "" {
+				v.Latitude, v.Longitude, v.PlaceName = r.Latitude, r.Longitude, r.PlaceName
+			}
 		}
 		if v.Status != "" && v.Status != "withdrawn" && v.Status != "rejected" {
 			if v.Cancelled {
@@ -179,6 +235,12 @@ func (s MeetupSvc) Members(ctx context.Context, uid int64, id string) ([]model.M
 	return rows, meetupErr(err)
 }
 func (s MeetupSvc) Change(ctx context.Context, uid int64, id string, a Action) error {
+	if a.Action == "favorite" || a.Action == "unfavorite" {
+		if uid <= 0 || id == "" {
+			return invalid()
+		}
+		return meetupErr(s.Repo.SetFavorite(ctx, uid, id, a.Action == "favorite"))
+	}
 	target := uid
 	if a.Action == "approve" || a.Action == "reject" {
 		target = a.UserID

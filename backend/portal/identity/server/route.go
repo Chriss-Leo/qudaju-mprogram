@@ -38,6 +38,7 @@ func RegisterApiRoutes(r *gin.Engine, deps *Dependency) {
 		}
 	}
 	v1.GET(api.Meetups, optional, h.List)
+	v1.POST(api.Discovery, optional, h.Discover)
 	v1.GET(api.Meetup, optional, h.List)
 	v1.GET(api.MeetupImage, h.Image)
 	member := protectedGroup.Group("", middleware.ApiPermission("member"))

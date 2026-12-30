@@ -17,14 +17,17 @@ type MeetupRepo struct{ DB *gorm.DB }
 func (r MeetupRepo) List(ctx context.Context, uid int64, id, scope string, offset int) ([]model.MeetupRow, error) {
 	var rows []model.MeetupRow
 	q := r.DB.WithContext(ctx).Model(&model.Meetup{}).
-		Select("meetup.*,u.nickname AS host,u.avatar_url AS host_avatar,coalesce(mine.status,'') AS status,(SELECT count(*) FROM public.meetup_registration j WHERE j.meetup_id=meetup.id AND j.status='joined') AS joined").
+		Select("meetup.*,f.user_id IS NOT NULL AS favorited,(SELECT count(*) FROM public.meetup h WHERE h.owner_id=u.id AND NOT h.cancelled) AS hosted_count,u.nickname AS host,u.avatar_url AS host_avatar,coalesce(mine.status,'') AS status,(SELECT count(*) FROM public.meetup_registration j WHERE j.meetup_id=meetup.id AND j.status='joined') AS joined").
 		Joins("JOIN public.auth_user u ON u.id=meetup.owner_id AND u.deleted_at IS NULL AND u.status=1").
+		Joins("LEFT JOIN public.meetup_favorite f ON f.meetup_id=meetup.id AND f.user_id=?", uid).
 		Joins("LEFT JOIN public.meetup_registration mine ON mine.meetup_id=meetup.id AND mine.user_id=?", uid)
 	switch {
 	case id != "":
 		q = q.Where("meetup.id=? AND (NOT meetup.cancelled OR meetup.owner_id=? OR mine.user_id IS NOT NULL)", id, uid)
 	case scope == "hosted":
 		q = q.Where("meetup.owner_id=?", uid)
+	case scope == "favorites":
+		q = q.Where("f.user_id IS NOT NULL AND NOT meetup.cancelled").Order("f.created_at DESC")
 	case scope == "mine":
 		q = q.Where("mine.user_id IS NOT NULL")
 	default:
@@ -42,7 +45,7 @@ func (r MeetupRepo) Members(ctx context.Context, uid int64, id string) ([]model.
 	if n == 0 {
 		return nil, ErrDenied
 	}
-	err := r.DB.WithContext(ctx).Table("public.meetup_registration AS m").Select("m.*,u.nickname,u.avatar_url AS avatar").Joins("JOIN public.auth_user u ON u.id=m.user_id").Where("m.meetup_id=? AND m.status IN ('review','joined','payment')", id).Order("m.updated_at").Find(&rows).Error
+	err := r.DB.WithContext(ctx).Table("public.meetup_registration AS m").Select("m.*,(SELECT count(*) FROM public.meetup h WHERE h.owner_id=u.id AND NOT h.cancelled) AS hosted_count,u.nickname,u.avatar_url AS avatar").Joins("JOIN public.auth_user u ON u.id=m.user_id").Where("m.meetup_id=? AND m.status IN ('review','joined','payment')", id).Order("m.updated_at").Find(&rows).Error
 	return rows, err
 }
 func (r MeetupRepo) AddImage(ctx context.Context, img model.MeetupImage) error {
@@ -150,5 +153,24 @@ func (r MeetupRepo) Change(ctx context.Context, id string, uid int64, fn func(*m
 			return tx.Model(&m).Update("cancelled", true).Error
 		}
 		return tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&reg).Error
+	})
+}
+
+// SetFavorite is independent of registration and never consumes a seat.
+func (r MeetupRepo) SetFavorite(ctx context.Context, uid int64, id string, saved bool) error {
+	db := r.DB.WithContext(ctx)
+	if !saved {
+		return db.Exec("DELETE FROM public.meetup_favorite WHERE user_id=? AND meetup_id=?", uid, id).Error
+	}
+	return db.Transaction(func(tx *gorm.DB) error {
+		var exists bool
+		if err := tx.Raw(`SELECT true FROM public.meetup m JOIN public.auth_user u ON u.id=m.owner_id
+    WHERE m.id=? AND NOT m.cancelled AND u.status=1 AND u.deleted_at IS NULL FOR SHARE OF m`, id).Scan(&exists).Error; err != nil {
+			return err
+		}
+		if !exists {
+			return ErrDenied
+		}
+		return tx.Exec("INSERT INTO public.meetup_favorite(user_id,meetup_id) VALUES (?,?) ON CONFLICT DO NOTHING", uid, id).Error
 	})
 }

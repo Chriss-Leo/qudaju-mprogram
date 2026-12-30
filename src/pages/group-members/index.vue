@@ -3,6 +3,8 @@ import { online, usePosts, isRemote, confirmChange, members as loadMembers, type
 import { computed, ref, watch } from "vue";
 import { useFlowId } from "../../utils/use-flow-id";
 import FlowShell from "../../components/FlowShell.vue";
+import PersonSheet from "../../components/PersonSheet.vue";
+import UiIcon from "../../components/UiIcon.vue";
 import FlowAvatar from "../../components/FlowAvatar.vue";
 import ActivityContext from "../../components/ActivityContext.vue";
 import BottomSheet from "../../components/BottomSheet.vue";
@@ -16,6 +18,7 @@ const post = computed(() => online[id.value]);
 const roster = ref<Member[]>([]);
 const { inbox, refresh: refreshInbox } = useInbox();
 const target = ref<Member>();
+const card = ref<Member>();
 const sending = ref(false);
 const threads = computed(() => Object.fromEntries(inbox.value.threads
   .filter(t => t.groupId === id.value && !t.incoming && !t.closed)
@@ -39,6 +42,7 @@ async function sendInvite() {
 }
 watch([id, isAuthenticated], () => { target.value = undefined; note.value = ""; });
 watch(post, async current => {
+  card.value = undefined;
   roster.value = [];
   if (!current?.own) return;
   try {
@@ -64,11 +68,12 @@ function review(r: Registration, approve: boolean) { uni.showModal({ title: appr
       <view v-else-if="!post?.own" class="flow-empty">仅局主可查看</view>
       <view v-else-if="!roster.length" class="flow-empty">暂无报名</view>
       <view v-for="person in roster" :key="person.userId" class="flow-card">
-        <view class="flow-row">
+        <button class="flow-row member-card" :aria-label="'查看' + person.nickname + '的信息'" @tap="card = person">
           <FlowAvatar :person="{ id: person.userId, avatar: person.avatar, nickname: person.nickname }" />
           <text class="flow-name flow-copy">{{ person.nickname }}</text>
           <text class="flow-badge">{{ post?.cancelled ? '已取消' : post?.ended ? '已结束' : statusLabel[person.status] }}</text>
-        </view>
+          <UiIcon name="chevron" tone="muted" />
+        </button>
         <text v-if="person.note" class="flow-muted">{{ person.note }}</text>
         <view v-if="!post?.cancelled && !post?.ended" class="flow-actions">
           <button class="flow-button" :disabled="threads[person.userId]?.status === 'pending' || threads[person.userId]?.status === 'rejected'" @tap="contact(person)">{{ threads[person.userId]?.status === 'accepted' ? '进入聊天' : threads[person.userId]?.status === 'pending' ? '等待回应' : threads[person.userId]?.status === 'rejected' ? '已拒绝' : '发起聊天' }}</button>
@@ -87,6 +92,7 @@ function review(r: Registration, approve: boolean) { uni.showModal({ title: appr
       <view v-if="!members.length" class="flow-empty"><text>{{ tab === '待审核' ? '没有待审核的申请' : '还没有报名成员' }}</text><text>成员报名后会显示在这里。</text></view><view class="flow-notice">仅可邀请报名本局的成员，接受后开启聊天。</view>
     </view><view v-else class="flow-empty"><text>仅局主可管理本局成员</text><text>请从「我发起的」进入自己的活动。</text></view>
   </FlowShell>
+  <PersonSheet v-if="card && post?.own && isAuthenticated" :person="card" :role="statusLabel[card.status]" :activity="post.title" :note="card.note" @close="card = undefined" />
   <BottomSheet :visible="!!target && !!post?.own && isAuthenticated" title="邀请成员聊天" @close="target = undefined">
     <view v-if="target" class="member-sheet">
       <text class="flow-name">{{ target.nickname }} · {{ post?.title }}</text>
@@ -98,6 +104,9 @@ function review(r: Registration, approve: boolean) { uni.showModal({ title: appr
   <BottomSheet :visible="isAuthenticated && authorized && !!selected" title="成员信息与聊天邀请" @close="selected = undefined"><view v-if="selected" class="member-sheet"><view class="flow-row"><FlowAvatar :person="people[selected.userId]" /><view class="flow-copy"><text class="flow-name">{{ people[selected.userId].nickname }}</text><text class="flow-muted">已报名本局 · 不公开联系方式</text></view></view><text class="flow-muted">报名留言：{{ selected.note || '未留言' }}</text><textarea v-model="note" class="member-invite-input" :maxlength="120" placeholder="写一句邀请，说明想聊什么" /><button class="flow-button action-accent" @tap="send">发送聊天邀请</button></view></BottomSheet>
 </template>
 <style scoped lang="scss">
+.member-card { width: 100%; margin: 0; padding: 0; background: transparent; text-align: left; color: $color-text; }
+.member-card::after { border: 0; }
+.member-card .flow-name { overflow-wrap: anywhere; }
 .members-context { padding: 12rpx 28rpx 20rpx; }
 .member-note { margin-top: 22rpx; }
 .member-sheet { padding-top: 22rpx; }

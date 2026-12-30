@@ -1,4 +1,5 @@
 // Generated outputs are derived from tokens.json; never edit them directly.
+import { locationArt } from "./location-art.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,9 +23,10 @@ export function generateTheme() {
   }
   // One Phosphor family; generated glyph colors come only from theme tokens.
   const { icons, width, height } = JSON.parse(fs.readFileSync(path.join(root, "node_modules/@iconify-json/ph/icons.json"), "utf8"));
-  const glyphs = { wechat: "wechat-logo-fill", message: "chat-circle-dots", calendar: "calendar-check", launch: "paper-plane-tilt", favorite: "star", wallet: "wallet", support: "headset", settings: "gear-six", chevron: "caret-right", back: "caret-left", clock: "clock", location: "map-pin", "event-time": "calendar-blank", "event-place": "map-pin", people: "users", info: "info", edit: "pencil-simple", share: "share-network", heart: "heart", close: "x", check: "check", lock: "lock-key-fill" };
+  const glyphs = { eye: "eye", locate: "crosshair", wechat: "wechat-logo-fill", message: "chat-circle-dots", calendar: "calendar-check", launch: "paper-plane-tilt", favorite: "star", wallet: "wallet", support: "headset", settings: "gear-six", chevron: "caret-right", back: "caret-left", clock: "clock", location: "map-pin", "event-time": "calendar-blank", "event-place": "map-pin", people: "users", info: "info", edit: "pencil-simple", share: "share-network", heart: "heart", close: "x", check: "check", lock: "lock-key-fill" };
   const dir = path.join(root, "src/static/ui-icons");
   fs.mkdirSync(dir, { recursive: true });
+  locationArt(dir, tokens.colors);
   // Exact vector seam, kept separate from text and the generated ticket illustration.
   fs.writeFileSync(path.join(dir, "identity-seam.svg"), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 48" preserveAspectRatio="none"><path fill="${tokens.colors.white}" d="M0 48V34Q0 2 34 3L329 18L350 39L371 18L666 3Q700 2 700 34V48Z"/></svg>`);
   for (const [name, glyph] of Object.entries(glyphs)) {
