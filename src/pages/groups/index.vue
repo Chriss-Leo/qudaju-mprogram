@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { theme } from "../../theme";
 import { computed, nextTick, onUnmounted, ref, watch } from "vue";
-import { onResize, onShow } from "@dcloudio/uni-app";
+import { onLoad, onResize, onShow } from "@dcloudio/uni-app";
 import AppTabBar from "../../components/AppTabBar.vue";
 import GroupFeedCard from "../../components/GroupFeedCard.vue";
 import { getGroup } from "../../stores/meetups";
@@ -9,10 +9,25 @@ import UiIcon from "../../components/UiIcon.vue";
 import BottomSheet from "../../components/BottomSheet.vue";
 import { authState } from "../../stores/auth";
 import { usePosts } from "../../stores/online";
-import { cityName, regionCity, currentPoint, distanceLabel, within, rank, type Point } from "../../utils/location";
+import { approximatePoint, cityName, regionCity, currentPoint, distanceLabel, within, rank, type Point } from "../../utils/location";
 const origin = ref<Point>();
+type Source = "device" | "map" | "city";
+const source = ref<Source>("city");
+const pendingSource = ref<Source>("city");
+const devicePoint = ref<Point>();
+const mapName = ref("");
+const choosing = ref(false);
+let sessionVersion = 0;
+onUnmounted(() => { sessionVersion++; });
 watch(() => authState.session?.user.id, (_, previous) => {
-  if (previous) origin.value = undefined;
+  if (!previous) return;
+  sessionVersion++;
+  origin.value = devicePoint.value = undefined;
+  mapName.value = "";
+  source.value = "city";
+  locationVisible.value = false;
+  appliedFilters.value.distance = "不限";
+  if (quickFilter.value === "距离") quickFilter.value = "全部";
 }, { flush: "sync" });
 const { items, loading, error, refresh } = usePosts("", undefined, origin);
 const locationVisible = ref(false);
@@ -20,6 +35,16 @@ const filterVisible = ref(false);
 const locating = ref(false);
 const currentCity = ref("");
 const currentArea = ref("");
+const locationLabel = computed(() => {
+  if (source.value === "device") return "我的位置";
+  if (source.value === "map") return mapName.value;
+  return currentCity.value ? currentCity.value + (currentArea.value ? " · " + currentArea.value : "") : "全部城市";
+});
+const regionLabel = computed(() => {
+  if (pendingSource.value === "device") return "查看附近组局";
+  if (pendingSource.value === "map") return "查看选点附近";
+  return "查看" + (draftArea.value || draftCity.value || "全部城市") + "的组局";
+});
 const regionTarget = ref("");
 const draftCity = ref("");
 const draftArea = ref("");
@@ -68,6 +93,12 @@ onUnmounted(() => { if (filterVisible.value) document.body.style.overflow = prev
 const windowInfo = uni.getWindowInfo();
 const pageHeight = ref(windowInfo.windowHeight);
 onResize(({ size }) => { if (size) pageHeight.value = size.windowHeight; });
+// #ifdef MP-WEIXIN
+onLoad(() => {
+  source.value = "device";
+  void locate(false, true);
+});
+// #endif
 onShow(() => {
   now.value = new Date();
   uni.setNavigationBarColor({ frontColor: "#000000", backgroundColor: theme.colors.white });
@@ -109,7 +140,7 @@ const displayedServices = computed(() => {
   } else if (quickFilter.value === "推荐") {
     result.sort((a,b) => rank(b, +now.value, interests) - rank(a, +now.value, interests));
   }
-  return result.map(p => ({ id: p.id, distance: origin.value ? distanceLabel(p.distanceM) : "" }));
+  return result.map(p => ({ id: p.id, distance: origin.value ? distanceLabel(p.distanceM, source.value === "map" ? "距选点" : "距你") : "" }));
 });
 
 function openSearch() {
@@ -118,18 +149,37 @@ function openSearch() {
 }
 function openService(id: string) { uni.navigateTo({ url: `/pages/service-detail/index?id=${id}` }); }
 function openPlaces() {
+  pendingSource.value = source.value;
   regionTarget.value = "";
   draftCity.value = currentCity.value;
   draftArea.value = currentArea.value;
   locationVisible.value = true;
 }
 function selectCity(city: string, district = "") {
+  pendingSource.value = "city";
   draftCity.value = cityName(city);
   draftArea.value = district;
   regionTarget.value = "";
   if (draftCity.value) nextTick(() => { regionTarget.value = "districts"; });
 }
-function applyRegion() {
+function selectDevice() {
+  pendingSource.value = "device";
+  draftCity.value = draftArea.value = "";
+}
+async function applyRegion() {
+  if (pendingSource.value === "device" && !devicePoint.value && !await relocate()) return;
+  if (!locationVisible.value) return;
+  const previousSource = source.value;
+  source.value = pendingSource.value;
+  if (source.value === "device" && (previousSource !== "device" || quickFilter.value === "全部")) quickFilter.value = "距离";
+  if (source.value !== "map") {
+    origin.value = devicePoint.value;
+    mapName.value = "";
+  }
+  if (!origin.value) {
+    appliedFilters.value.distance = "不限";
+    if (quickFilter.value === "距离") quickFilter.value = "全部";
+  }
   currentCity.value = draftCity.value;
   currentArea.value = draftArea.value;
   locationVisible.value = false;
@@ -138,29 +188,54 @@ function changeRegion(event: { detail: { value: string[] } }) {
   const value = event.detail.value;
   if (value.length === 3) selectCity(regionCity(value), value[2]);
 }
-async function locate(force = false) {
+async function locate(force = false, silent = false) {
   if (locating.value) return false;
   if (origin.value && !force) return true;
+  const version = sessionVersion;
   locating.value = true;
   try {
-    const point = await currentPoint();
-    if (!point) return false;
-    origin.value = point;
+    const point = await currentPoint(silent);
+    if (version !== sessionVersion) return false;
+    if (!point) {
+      if (silent && source.value === "device" && !origin.value) {
+        source.value = "city";
+        if (pendingSource.value === "device") pendingSource.value = "city";
+      }
+      return false;
+    }
+    devicePoint.value = point;
+    if (source.value !== "map") origin.value = point;
     return true;
   } finally { locating.value = false; }
 }
-async function nearby() {
-  const refreshOnly = !!origin.value;
-  if (!await locate(true)) return;
-  if (refreshOnly) return;
-  now.value = new Date();
-  quickFilter.value = "推荐";
+async function relocate() {
+  if (!await locate(true) || !locationVisible.value) return false;
+  selectDevice();
+  return true;
 }
-function stopLocation() {
-  origin.value = undefined;
-  appliedFilters.value.distance = "不限";
-  if (quickFilter.value === "距离") quickFilter.value = "全部";
+// #ifdef MP-WEIXIN
+async function chooseOnMap() {
+  if (choosing.value) return;
+  const version = sessionVersion;
+  choosing.value = true;
+  try {
+    const result = await uni.chooseLocation(origin.value ? { ...origin.value } : {});
+    if (version !== sessionVersion || !locationVisible.value) return;
+    const point = approximatePoint(result);
+    if (!point) return uni.showToast({ title: "未获取到选点，请重试", icon: "none" });
+    source.value = "map";
+    origin.value = point;
+    mapName.value = result.name?.trim() || result.address?.trim() || "地图选点";
+    currentCity.value = currentArea.value = "";
+    quickFilter.value = "距离";
+    locationVisible.value = false;
+  } catch (e) {
+    if (!String((e as { errMsg?: string })?.errMsg).includes("cancel")) {
+      uni.showToast({ title: "无法打开地图，可手动选择城市", icon: "none" });
+    }
+  } finally { choosing.value = false; }
 }
+// #endif
 async function selectQuick(value: string) {
   if (value === "距离" && !await locate()) return;
   now.value = new Date();
@@ -186,10 +261,7 @@ async function applyFilters() {
     <view id="activity-discovery" class="activity-discovery">
     <view class="groups-header">
     <view class="discovery-location" :style="brandBarStyle">
-      <button aria-label="切换所在区域" @tap="openPlaces"><uni-icons type="location" size="25" :color="theme.colors.text" /><text>{{ currentCity || '全部城市' }}{{ currentArea ? ' · ' + currentArea : '' }}</text><uni-icons type="down" size="14" :color="theme.colors.textMuted" /></button>
-      <!-- #ifdef MP-WEIXIN -->
-      <button class="nearby" :disabled="locating" @tap="nearby">{{ locating ? '定位中' : origin ? '重新定位' : '附近推荐' }}</button>
-      <!-- #endif -->
+      <button aria-label="切换所在区域" @tap="openPlaces"><uni-icons type="location" size="25" :color="theme.colors.text" /><text>{{ locationLabel }}</text><uni-icons type="down" size="14" :color="theme.colors.textMuted" /></button>
     </view>
     <view class="filter-rail">
       <button v-for="item in ['全部', '推荐', '距离', '本周']" :key="item" :class="{ active: quickFilter === item }" @tap="selectQuick(item)">{{ item }}</button>
@@ -226,10 +298,9 @@ async function applyFilters() {
     <BottomSheet :visible="locationVisible" plain title="选择浏览范围" @close="locationVisible = false">
       <scroll-view scroll-y class="region-options" :scroll-into-view="regionTarget" @touchmove.stop>
         <!-- #ifdef MP-WEIXIN -->
-        <view class="my-origin">
-          <UiIcon name="locate" />
-          <view class="flow-copy"><text class="flow-name">我的位置</text><text class="flow-muted">估算距离，保留所选城市</text></view>
-          <button class="more-city" :disabled="locating" @tap="origin ? stopLocation() : locate(true)">{{ locating ? '定位中' : origin ? '停止定位' : '去定位' }}</button>
+        <view class="my-origin" :class="{ 'origin-selected': pendingSource === 'device' }">
+          <button class="origin-name" @tap="selectDevice"><UiIcon name="locate" />我的位置</button>
+          <button class="more-city" :disabled="locating || choosing" @tap="relocate">{{ locating ? '定位中…' : '重新定位' }}</button>
         </view>
         <!-- #endif -->
         <view class="city-row">
@@ -242,7 +313,7 @@ async function applyFilters() {
           <!-- #endif -->
         </view>
         <view class="area-grid">
-          <button :class="{ selected: !draftCity }" @tap="selectCity('')"><UiIcon v-if="!draftCity" name="check" />全部城市</button>
+          <button :class="{ selected: !draftCity && pendingSource === 'city' }" @tap="selectCity('')"><UiIcon v-if="!draftCity && pendingSource === 'city'" name="check" />全部城市</button>
           <button v-for="city in cities" :key="city" :class="{ selected: city === draftCity }" @tap="selectCity(city)"><UiIcon v-if="city === draftCity" name="check" />{{ city }}</button>
         </view>
         <template v-if="draftCity">
@@ -253,7 +324,12 @@ async function applyFilters() {
           </view>
         </template>
       </scroll-view>
-      <button class="flow-button action-accent region-submit" @tap="applyRegion">查看{{ draftArea || draftCity || '全部城市' }}的组局</button>
+      <view class="region-actions">
+        <!-- #ifdef MP-WEIXIN -->
+        <button class="flow-button map-select" :disabled="choosing" @tap="chooseOnMap">从地图选择</button>
+        <!-- #endif -->
+        <button class="flow-button action-accent" :disabled="choosing || (pendingSource === 'device' && locating)" @tap="applyRegion">{{ regionLabel }}</button>
+      </view>
     </BottomSheet>
 
     <view v-if="filterVisible" class="search-overlay" @keydown.esc="filterVisible = false">
@@ -286,7 +362,7 @@ async function applyFilters() {
 .discovery-location button, .region-trigger { display: flex; align-items: center; gap: 10rpx; width: max-content; min-height: 80rpx; margin: 0; padding: 0; color: $color-text; background: transparent; font-size: $font-size-v28rpx; line-height: $line-height-v1p5; font-weight: $font-weight-v500; }
 .discovery-location button:first-child { min-width: 0; }
 .discovery-location button:first-child text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.discovery-location .nearby { flex-shrink: 0; color: $color-primary; font-size: $font-size-v24rpx; }
+
 
 .filter-rail .rail-search { display: flex; align-items: center; justify-content: center; min-width: 60rpx; }
 .rail-search--filtered::before { content: ""; position: absolute; top: 10rpx; right: 4rpx; width: 10rpx; height: 10rpx; border-radius: $radius-v50percent; background: $color-accent; }
@@ -331,7 +407,10 @@ button:active { transform: scale(.98); opacity: .86; }
 
 .region-options { max-height: calc(81vh - 172px - env(safe-area-inset-bottom)); margin-top: 20rpx; }
 .my-origin { display: flex; align-items: center; gap: 18rpx; padding: 16rpx 22rpx; margin-bottom: 14rpx; background: $color-input; border-radius: $radius-v28rpx; }
-.my-origin .flow-muted { margin: 0; font-size: $font-size-v23rpx; }
+.my-origin.origin-selected { box-shadow: inset 0 0 0 1px $color-primary; }
+.origin-name { display: flex; align-items: center; gap: 14rpx; flex: 1; min-height: 44px; margin: 0; padding: 0; color: $color-text; font-size: $font-size-v30rpx; font-weight: $font-weight-v600; background: transparent; }
+.origin-name::after { border: 0; }
+.origin-selected .origin-name { color: $color-primary; }
 .area-grid :deep(.ui-icon), .more-city :deep(.ui-icon) { width: 26rpx; height: 26rpx; }
 .city-row { display: flex; align-items: center; justify-content: space-between; gap: 16rpx; padding: 10rpx 0; }
 .city-input { width: 55%; min-height: 44px; padding: 0 18rpx; background: $color-card; border-radius: $radius-v16rpx; font-size: $font-size-v26rpx; }
@@ -340,7 +419,13 @@ button:active { transform: scale(.98); opacity: .86; }
 .area-grid button { min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6rpx; margin: 0; padding: 8rpx; color: $color-text; background: $color-card; font-size: $font-size-v26rpx; line-height: $line-height-v1p4; overflow-wrap: anywhere; border-radius: $radius-v16rpx; }
 .area-grid button.selected { box-shadow: inset 0 0 0 1px $color-primary; background: $color-tag; color: $color-primary; font-weight: $font-weight-v600; }
 .area-grid button::after, .more-city::after { border: 0; }
-.region-submit { min-height: 96rpx; border-radius: $radius-v28rpx; margin-top: 14rpx; width: 100%; white-space: normal; font-size: $font-size-v28rpx; }
+.region-actions { margin-top: 14rpx; display: grid; gap: 18rpx;
+  /* #ifdef MP-WEIXIN */
+  grid-template-columns: minmax(0, 3fr) minmax(0, 4fr);
+  /* #endif */
+}
+.region-actions .flow-button { box-sizing: border-box; min-width: 0; min-height: max(44px, 96rpx); padding: 10rpx; border-radius: $radius-v28rpx; white-space: normal; overflow-wrap: anywhere; font-size: $font-size-v28rpx; }
+.region-actions .map-select { background: $color-input; color: $color-primary; border-color: $color-input; }
 @media (max-height: 640px) {
   .region-options { max-height: calc(84vh - 150px - env(safe-area-inset-bottom)); }
   .city-row { padding: 0; }

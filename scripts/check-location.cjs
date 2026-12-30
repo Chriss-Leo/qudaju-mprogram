@@ -23,6 +23,11 @@ async function check() {
   uni.getLocation = async () => { throw Error("denied"); };
   assert.equal(await location.currentPoint(), undefined);
   assert.ok(refused);
+  refused = false;
+  assert.equal(await location.currentPoint(true), undefined);
+  assert.equal(refused, false);
+  assert.equal(location.approximatePoint({latitude: 95, longitude: 0}), undefined);
+  assert.equal(location.distanceLabel(1500, "距选点"), "距选点约1.5km");
   assert.equal(location.regionCity(["上海市", "市辖区", "静安区"]), "上海");
   assert.equal(location.regionCity(["浙江省", "杭州市", "西湖区"]), "杭州");
   for (const n of [1, 3, 5]) {
