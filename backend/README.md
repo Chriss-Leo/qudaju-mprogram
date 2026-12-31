@@ -4,7 +4,7 @@
 
 ## 启动
 
-需要 Go 1.25、PostgreSQL、Redis，以及与小程序一致的微信 AppID / AppSecret。这里不包含数据库或 Redis 的自动安装。新安装在 `qudaju` 数据库执行 `script/pg.sql`，所有表直接创建在 `public`，不会启动时自动修改表结构。旧版两个 schema 的升级使用 `script/002_move_identity_to_public.up.sql`：保留数据迁表后删除空 schema，不使用 CASCADE。`script/legacy` 只保留已执行过的历史记录，不用于新安装。
+需要 Go 1.25、PostgreSQL、Redis，以及与小程序一致的微信 AppID / AppSecret。这里不包含数据库或 Redis 的自动安装。新安装在 `jushe` 数据库执行 `script/pg.sql`，所有表直接创建在 `public`，不会启动时自动修改表结构。旧版两个 schema 的升级使用 `script/002_move_identity_to_public.up.sql`：保留数据迁表后删除空 schema，不使用 CASCADE。`script/legacy` 只保留已执行过的历史记录，不用于新安装。
 
 从 `backend/portal/identity` 目录运行。默认读取 `config/config.yaml`；配置值可通过以下环境变量覆盖：
 
@@ -12,6 +12,7 @@
 | --- | --- |
 | APP_POSTGRES_DSN | PostgreSQL DSN，包含数据库与凭据 |
 | APP_REDIS_ADDR / APP_REDIS_PASSWORD / APP_REDIS_DB | Redis 连接配置 |
+| APP_WECHAT_SUBSCRIPTIONS | [微信订阅消息配置](../docs/WECHAT-SUBSCRIPTIONS.md)，缺省关闭 |
 | APP_WECHAT_APP_ID / APP_WECHAT_APP_SECRET | 微信服务端登录凭据 |
 | APP_HTTP_PORT | HTTP 端口，默认 8081 |
 | APP_SESSION_TTL | 会话有效期，默认 2h，允许 1m–24h |
@@ -25,7 +26,7 @@ GOWORK=off go mod download
 GOWORK=off go run .
 ```
 
-本机现有 Docker 联调配置保存在已忽略的 `config/config.local.yaml`，对应 PostgreSQL `127.0.0.1:5432/qudaju` 和 Redis `127.0.0.1:6379`；密码仅在本地文件中。启动该配置：
+本机现有 Docker 联调配置保存在已忽略的 `config/config.local.yaml`，对应 PostgreSQL `127.0.0.1:5432/jushe` 和 Redis `127.0.0.1:6379`；密码仅在本地文件中。启动该配置：
 
 ```bash
 cd backend/portal/identity
@@ -36,7 +37,7 @@ APP_ENV=local GOWORK=off go run .
 
 ### VS Code 调试启动
 
-用 VS Code 打开整个 `qudaju` 项目根目录，安装推荐的 Go 扩展（`golang.go`）。进入「运行和调试」，选择「趣搭局后端 · identity（本地）」后按 F5；首次提示安装 Delve 调试器时按扩展提示安装。
+用 VS Code 打开整个 `jushe` 项目根目录，安装推荐的 Go 扩展（`golang.go`）。进入「运行和调试」，选择「局社后端 · identity（本地）」后按 F5；首次提示安装 Delve 调试器时按扩展提示安装。
 
 `.vscode/launch.json` 已设置服务工作目录、`APP_ENV=local` 与 `GOWORK=off`，读取 `config/config.local.yaml`，不在调试配置中保存密钥。先保持 PostgreSQL / Redis 容器运行，并完成数据库迁移。默认监听 8081，停止按钮会结束本次调试进程；不要同时用终端启动另一份占用同一端口的服务。
 
@@ -78,7 +79,7 @@ APP_ENV=local GOWORK=off go run .
 
 ## 工程边界与测试
 
-活动及报名接口见下节。支付及微信订阅推送尚未接入。普通活动用户只具有 member 角色；未来管理角色/菜单权限、OAuth2 授权服务及内部服务接口需要独立实现，不允许客户端请求头绕过鉴权。
+活动及报名接口见下节。支付尚未接入，微信订阅消息需配置模板并完成真机验证。普通活动用户只具有 member 角色；未来管理角色/菜单权限、OAuth2 授权服务及内部服务接口需要独立实现，不允许客户端请求头绕过鉴权。
 
 分别在两个模块运行检查（backend 根目录不是模块，不能使用 `GOWORK=off go test ./...`）：
 
@@ -96,7 +97,7 @@ GOWORK=off go vet ./...
 
 ## 活动与报名
 
-新库使用 `script/pg.sql`。从 003 起升级时，按顺序执行缺少的迁移 `script/004_meetups.up.sql`、`script/005_chat.up.sql`、`script/006_favorites.up.sql`、`script/007_locations.up.sql`。迁移后重新启动 identity。启动会检查新表，服务不会自动修改表结构。微信小程序开发环境和 H5 共用 `VITE_IDENTITY_BASE_URL`。
+新库使用 `script/pg.sql`。从 003 起升级时，按顺序执行缺少的迁移 `script/004_meetups.up.sql`、`script/005_chat.up.sql`、`script/006_favorites.up.sql`、`script/007_locations.up.sql`、`script/008_subscriptions.up.sql`。迁移后重新启动 identity。启动会检查新表，服务不会自动修改表结构。微信小程序开发环境和 H5 共用 `VITE_IDENTITY_BASE_URL`。
 
 | 路由 | 作用 |
 | --- | --- |
@@ -133,4 +134,14 @@ GOWORK=off go vet ./...
 
 ## 数据库回归测试
 
-数据库回归测试需要独立、已初始化的测试库，库名以 `qudaju_test_` 开头。把其连接串通过 `MEETUP_TEST_DSN` 注入，在 portal/identity 运行 `GOWORK=off go test -race -count=1 ./internal/service -run 'Test(Meetup|Chat)DB'`。测试会写入测试用户和活动，不能指向业务库。
+数据库回归测试需要独立、已初始化的测试库，库名以 `jushe_test_` 开头。把其连接串通过 `MEETUP_TEST_DSN` 注入，在 portal/identity 运行 `GOWORK=off go test -race -count=1 ./internal/service -run 'Test(Meetup|Chat)DB'`。测试会写入测试用户和活动，不能指向业务库。
+
+## 本地目录与微信图片审核
+
+部署时将 APP_AVATAR_DIR 指向服务可写的持久化目录，例如 /srv/jushe/media。默认路径为 identity 工作目录下的 storage/avatars。头像位于根目录，活动图位于 meetups 子目录，待审图位于 .review。换目录时先复制原头像及 meetups 子目录。只对外代理 Go 接口，禁止将该目录直接映射为静态站点。备份正式目录时排除 .review。多实例需挂载同一文件系统并共用 Redis。
+
+1. 设置 APP_REVIEW_ORIGIN 为微信可以访问的 HTTPS 源站，例如 https://api.example.com，设置 APP_REVIEW_TOKEN 为微信消息推送后台填写的独立随机 Token，重启 identity。两项均为空时新图片上传会返回 image_unavailable。
+2. 微信消息推送选择明文模式，配置该源站下的 /v1/review/wechat，支持 GET 验证和 POST JSON/XML。该入口只处理图片审核事件。已用其他事件回调的环境应先合并分发。反向代理允许微信 GET /v1/review/images/ 下的临时链接，关闭该路径缓存和访问日志。
+3. 先用测试账号分别提交普通头像和活动图，确认微信返回 trace_id、回调成功、正式图片可访问。接口需要小程序有内容安全权限和有效用户身份。公网访问和微信审核权限应在部署环境验证。
+
+只审核新上传并重新编码后的 JPEG。原有已发布图片继续使用原地址。微信下载凭证有效 35 分钟，待审文件超过 1 小时后每半小时清理一次。请求最多等待审核结果 5 秒，超时后保留原图重试。相同 AppID、用户、场景和文件摘要可以在 35 分钟内复用审核任务。只有 pass 可以保存，review 和 risky 提示换图，错误或无结果时阻止写入。没有人工复核队列。审核记录暂存在 Redis。已有服务使用的订阅消息和头像接口与图片审核共用服务端微信客户端。

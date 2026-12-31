@@ -5,10 +5,10 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/api"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/consts/errcode"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/model"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/model/dto"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/api"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/consts/errcode"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/model"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/model/dto"
 	"image"
 	"image/jpeg"
 	_ "image/png"
@@ -25,9 +25,10 @@ type ProfileStore interface {
 	Update(context.Context, int64, string, string) (*model.User, error)
 }
 type ProfileSvc struct {
-	Users     UserStore
-	Profiles  ProfileStore
-	AvatarDir string
+	CheckImage ImageCheck
+	Users      UserStore
+	Profiles   ProfileStore
+	AvatarDir  string
 }
 
 func ValidNickname(value string) bool {
@@ -96,6 +97,12 @@ func (s *ProfileSvc) Update(ctx context.Context, id int64, nickname string, avat
 		}
 		if ctx.Err() != nil {
 			return nil, safe(errcode.SystemBusy)
+		}
+		if s.CheckImage == nil {
+			return nil, ErrImageUnavailable
+		}
+		if err = s.CheckImage(ctx, id, 1, data); err != nil {
+			return nil, err
 		}
 		nonce := make([]byte, 24)
 		if _, err = rand.Read(nonce); err != nil {

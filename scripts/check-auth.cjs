@@ -16,13 +16,20 @@ function load(file, deps) {
   vm.runInNewContext(compiled, { module, exports: module.exports, require: name => { if (!(name in deps)) throw Error(name); return deps[name]; }, uni: { getStorageSync: k => storage.get(k), setStorageSync: (k,v) => storage.set(k,v), removeStorageSync: k => storage.delete(k), showToast() {}, showLoading() {}, hideLoading() {} }, Date, Math, console, setTimeout, clearTimeout });
   return module.exports;
 }
+const migration = load('src/utils/brand-storage.ts', {});
 const loading = load('src/utils/loading.ts', {});
-const auth = load('src/stores/auth.ts', { '../utils/loading': loading, vue, '../api/identity': { identityAPI: api, UnauthorizedError, validUser: u => !!u && /^\d+$/.test(u.id) && typeof u.nickname === 'string' && typeof u.avatarUrl === 'string' }, '../platforms': { getPlatformAdapter: () => ({ loginCode: async () => { codeCalls++; return 'wx-code'; } }) }, '../config/identity': { requireIdentityURL() {} } });
-const key = 'qudaju-auth-session-v1';
+const auth = load('src/stores/auth.ts', { '../utils/brand-storage': migration, '../utils/loading': loading, vue, '../api/identity': { identityAPI: api, UnauthorizedError, validUser: u => !!u && /^\d+$/.test(u.id) && typeof u.nickname === 'string' && typeof u.avatarUrl === 'string' }, '../platforms': { getPlatformAdapter: () => ({ loginCode: async () => { codeCalls++; return 'wx-code'; } }) }, '../config/identity': { requireIdentityURL() {} } });
+const key = 'jushe-auth-session-v1';
 const cache = () => storage.set(key, { accessToken: token, expiresAt: Date.now()+7200000, user });
 (async () => {
   assert.equal(await auth.restoreAuth(), false);
   assert.throws(() => auth.assertAuthenticated());
+  storage.set(migration.legacyKey(key), { accessToken: token, expiresAt: Date.now()+7200000, user });
+  assert.equal(await auth.restoreAuth(), true);
+  assert.equal(storage.has(migration.legacyKey(key)), false);
+  assert.equal(storage.get(key).user.id, user.id);
+  auth.clearAuth();
+  assert.equal(await auth.restoreAuth(), false);
   cache(); api.me = async () => { throw new UnauthorizedError(); };
   assert.equal(await auth.restoreAuth(), false); assert.equal(storage.has(key), false);
   cache(); api.me = async () => { throw Error('offline'); };
@@ -43,7 +50,7 @@ const cache = () => storage.set(key, { accessToken: token, expiresAt: Date.now()
   await auth.logout(); assert.equal(auth.isAuthenticated.value, false);
   cache(); assert.equal(await auth.restoreAuth(), true);
   const groups = load('src/mocks/group-cards.ts', {});
-  const meetups = load('src/stores/meetups.ts', { vue, '../mocks/group-cards': groups, './auth': auth, './online': { online: {} } });
+  const meetups = load('src/stores/meetups.ts', { '../utils/brand-storage': migration, vue, '../mocks/group-cards': groups, './auth': auth, './online': { online: {} } });
   assert.equal(meetups.meetupState.registrations.length, 0);
   assert.equal(meetups.getGroup('my-game'), undefined);
   meetups.applyToGroup('outdoor-01', 'hello');

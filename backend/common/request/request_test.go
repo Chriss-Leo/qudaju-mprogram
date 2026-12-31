@@ -3,9 +3,9 @@ package request_test
 import (
 	"encoding/json"
 	"errors"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/errs"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/request"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/request/middleware"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/errs"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/request"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/request/middleware"
 	"github.com/gin-gonic/gin"
 	"net/http/httptest"
 	"strconv"

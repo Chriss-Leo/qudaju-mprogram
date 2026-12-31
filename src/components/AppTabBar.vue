@@ -83,7 +83,7 @@ function profile() {
 .tabbar__item:focus-visible { outline: 2rpx solid $color-primary; outline-offset: -4rpx; border-radius: $radius-v12rpx; }
 /* #ifdef H5 */
 @media (min-width: 600px) {
-  .tabbar { left: 50%; right: auto; width: 960px; transform: translateX(-50%) scale(var(--qudaju-preview-scale, 1)); transform-origin: bottom center; }
+  .tabbar { left: 50%; right: auto; width: 960px; transform: translateX(-50%) scale(var(--jushe-preview-scale, 1)); transform-origin: bottom center; }
 }
 /* #endif */
 </style>

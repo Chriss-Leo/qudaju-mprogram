@@ -1,4 +1,7 @@
 <script setup lang="ts">
+// #ifdef MP-WEIXIN
+import WechatReminders from "./WechatReminders.vue";
+// #endif
 import type { Thread } from "../stores/chat";
 import { online } from "../stores/online";
 import { registrationView } from "../utils/registration-view";
@@ -27,6 +30,9 @@ function meeting() { uni.showModal({ title: "集合地点", content: `${group.va
     <view v-if="['review','payment','joined','ended'].includes(status)" class="registration-steps"><view v-for="(label,index) in steps" :key="label" class="registration-step" :class="{ 'registration-step--done': index < currentStep, 'registration-step--current': index === currentStep, 'registration-step--payment': status === 'payment' && index === currentStep, 'registration-step--history': history }"><view class="registration-step__dot" /><text>{{ label }}</text></view></view>
     <view class="flow-notice registration-notice">{{ notice }}</view>
     <text v-if="group.fund && (status === 'review' || status === 'payment')" class="registration-price">¥{{ group.fund }} / 人</text>
+    <!-- #ifdef MP-WEIXIN -->
+    <WechatReminders v-if="post && !history" :meetup-id="post.id" :status="status" :has-thread="!!thread" />
+    <!-- #endif -->
     <view class="flow-actions">
       <button v-if="thread && !history" class="flow-button" @tap="openFlow(thread.status === 'accepted' ? 'chat' : 'chat-invitation', thread.id)">{{ thread.status === 'accepted' ? '联系局主' : '查看邀请' }}</button>
       <button v-if="info.canSeeMeeting" class="flow-button" @tap="meeting">集合地点</button><template v-if="status === 'review' || status === 'payment'"><button class="flow-button flow-button--muted" @tap="emit('withdraw')">{{ status === 'review' ? '撤回申请' : '取消报名' }}</button><text v-if="status === 'payment' && post" class="flow-muted">暂不支持付款</text><button v-else-if="status === 'payment'" class="flow-button action-accent" @tap="emit('pay')">模拟付款</button></template><template v-else-if="status === 'joined'"><button v-if="conversation && canChat(conversation)" class="flow-button" @tap="openFlow('chat', conversation.id)">联系局主</button><button class="flow-button flow-button--muted" @tap="emit('withdraw')">退出报名</button></template><button v-else-if="status === 'ongoing'" class="flow-button" @tap="openFlow('service-detail', registration.groupId)">查看详情</button><button v-else class="flow-button flow-button--muted" @tap="openFlow(conversation ? 'chat' : 'service-detail', conversation ? conversation.id : registration.groupId)">查看记录</button></view>

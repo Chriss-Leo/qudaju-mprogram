@@ -5,15 +5,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/api"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/request/middleware"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/model"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/service"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/api"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/request/middleware"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/model"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/service"
 	"github.com/gin-gonic/gin"
 	"image"
 	"image/png"
 	"mime/multipart"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 )
@@ -66,6 +67,24 @@ func TestProfileHTTPUploadAndRead(t *testing.T) {
 	req := httptest.NewRequest("POST", "/v1"+api.AuthProfile, &body)
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	req.Header.Set("Authorization", "Bearer test-token")
+	raw := bytes.Clone(body.Bytes())
+	for _, decision := range []error{service.ErrImagePending, service.ErrImageRisk, service.ErrImageUnavailable} {
+		svc.CheckImage = func(_ context.Context, id int64, scene int, data []byte) error {
+			if id != 42 || scene != 1 || !bytes.HasPrefix(data, []byte{0xff, 0xd8}) {
+				t.Fatal("expected normalized avatar")
+			}
+			return decision
+		}
+		pending := httptest.NewRecorder()
+		retry := httptest.NewRequest("POST", "/v1"+api.AuthProfile, bytes.NewReader(raw))
+		retry.Header = req.Header.Clone()
+		router.ServeHTTP(pending, retry)
+		files, err := os.ReadDir(svc.AvatarDir)
+		if err != nil || len(files) != 0 || repo.user.AvatarURL != "" || !strings.Contains(pending.Body.String(), decision.Error()) {
+			t.Fatal(pending.Body.String())
+		}
+	}
+	svc.CheckImage = func(context.Context, int64, int, []byte) error { return nil }
 	result := httptest.NewRecorder()
 	router.ServeHTTP(result, req)
 	var payload struct {

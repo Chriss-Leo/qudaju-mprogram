@@ -1,15 +1,18 @@
 package controller
 
 import (
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/consts/errcode"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/request"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/model"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/service"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/consts/errcode"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/request"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/model"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/service"
 	"github.com/gin-gonic/gin"
 	"strconv"
 )
 
-type Chat struct{ Svc service.ChatSvc }
+type Chat struct {
+	Guard *Moderation
+	Svc   service.ChatSvc
+}
 
 func (h Chat) Inbox(c *gin.Context) {
 	v, e := h.Svc.Inbox(c.Request.Context(), actor(c))
@@ -50,6 +53,9 @@ func (h Chat) Invite(c *gin.Context) {
 		request.Fail(c, errcode.ParameterError)
 		return
 	}
+	if !h.Guard.allow(c, 3, input.Note) {
+		return
+	}
 	id, e := h.Svc.Invite(c.Request.Context(), actor(c), input.UserID, c.Param("id"), input.Note)
 	if e != nil {
 		request.Fail(c, e)
@@ -75,6 +81,9 @@ func (h Chat) Act(c *gin.Context) {
 	var a model.ChatAction
 	if c.ShouldBindJSON(&a) != nil {
 		request.Fail(c, errcode.ParameterError)
+		return
+	}
+	if a.Action == "send" && !h.Guard.allow(c, 3, a.Text) {
 		return
 	}
 	if e := h.Svc.Act(c.Request.Context(), actor(c), c.Param("id"), a); e != nil {

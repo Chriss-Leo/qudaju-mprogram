@@ -1,3 +1,4 @@
+import { readLocalRecord } from "../utils/brand-storage";
 import { online, asCard, asRegistration } from "./online";
 import { reactive, computed, watch } from "vue";
 import { groupCards, type GroupCardData, type GroupParticipant } from "../mocks/group-cards";
@@ -49,11 +50,11 @@ const fresh = (): State => ({
   ],
 });
 let scope = authState.session?.user.id || "guest";
-const key = () => `qudaju-local-meetups-v2:${scope}`;
+const key = () => `jushe-local-meetups-v2:${scope}`;
 function emptyAccount(): State { return { version: 2, registrations: [], invitations: [], messages: [], ended: [], owned: [], notificationsRead: true }; }
 function restore(): State {
   try {
-    const s = uni.getStorageSync(key()) as State;
+    const s = readLocalRecord<State>(key());
     const statuses = ["review", "payment", "joined", "ongoing", "ended", "withdrawn", "rejected", "cancelled"];
     if (s?.version === 2 && Array.isArray(s.owned) && s.owned.every(id => id === 'my-game') && Array.isArray(s.registrations) && Array.isArray(s.invitations) && Array.isArray(s.messages) && Array.isArray(s.ended)
       && s.registrations.every(r => r && typeof r.id === "string" && !!activities[r.groupId] && !!people[r.userId] && statuses.includes(r.status) && typeof r.note === "string")

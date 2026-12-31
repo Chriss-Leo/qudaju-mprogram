@@ -33,8 +33,8 @@ function explore() { uni.navigateTo({ url: "/pages/groups/index" }); }
       />
       <view class="entry-cover__shade" />
       <view class="entry-brand">
-        <image class="entry-brand__logo" src="/static/brand/qudaju-wordmark-orange-ivory-v1.png" mode="aspectFit" aria-label="趣搭局" />
-        <text class="entry-brand__tagline">好搭子 · 好时光</text>
+        <image class="entry-brand__logo" src="/static/brand/jushe-wordmark-ivory.png" mode="aspectFit" aria-label="局社" />
+        <text class="entry-brand__tagline">有趣的人，自成一局</text>
       </view>
       <view class="entry-headline">
         <text>今天，</text>
@@ -56,8 +56,8 @@ function explore() { uni.navigateTo({ url: "/pages/groups/index" }); }
 .entry-cover__image--ready { opacity: 1; }
 .entry-cover__shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, $color-compatOverlay12, transparent 30%, transparent 52%, $color-compatOverlay13 72%, $color-compatOverlay14); }
 .entry-brand { position: absolute; left: 0; right: 0; top: 13%; display: flex; flex-direction: column; align-items: center; gap: 13rpx; color: $color-inverseWarm; }
-.entry-brand__logo { display: block; width: 380rpx; height: 100rpx; }
-.entry-brand__tagline { padding-left: 7rpx; font-size: $font-size-v36rpx; line-height: $line-height-v1p4; font-weight: $font-weight-v700; letter-spacing: 7rpx; color: $color-accentForeground; }
+.entry-brand__logo { display: block; width: 300rpx; height: 128rpx; }
+.entry-brand__tagline { padding-left: 3rpx; font-size: $font-size-v34rpx; line-height: $line-height-v1p4; font-weight: $font-weight-v700; letter-spacing: 3rpx; color: $color-white; text-shadow: 0 1px 5px $color-compatOverlay14; }
 .entry-headline { position: absolute; top: 55%; left: 6.2%; right: 4%; color: $color-inverseWarm; font-family: $font-display; font-size: $font-size-v85rpx; font-weight: $font-weight-v350; line-height: $line-height-v1p23; letter-spacing: 0; }
 .entry-headline > text { display: block; }
 .entry-headline > view { display: flex; align-items: baseline; white-space: nowrap; }
@@ -69,7 +69,7 @@ function explore() { uni.navigateTo({ url: "/pages/groups/index" }); }
 .entry-retry { position: absolute; top: 42%; left: 50%; transform: translateX(-50%); padding: 0 24rpx; color: $color-primary; background: $color-inverseWarm; font-size: $font-size-v25rpx; }
 .entry-discover button::after { border: 0; }
 /* #ifdef H5 */
-@media (min-width: 600px) { .home-page, .entry-cover { height: var(--qudaju-preview-layout-height, 100vh); } }
+@media (min-width: 600px) { .home-page, .entry-cover { height: var(--jushe-preview-layout-height, 100vh); } }
 /* #endif */
 @media (max-height: 700px) { .entry-headline { top: 49%; font-size: $font-size-v78rpx; } .entry-discover__link { font-size: $font-size-v42rpx; } }
 </style>

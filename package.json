@@ -1,5 +1,5 @@
 {
-  "name": "qudaju-miniapp",
+  "name": "jushe-miniapp",
   "version": "0.1.0",
   "scripts": {
     "dev:custom": "uni -p",
@@ -37,7 +37,8 @@
     "theme:generate": "node scripts/generate-theme.mjs",
     "theme:check": "node scripts/check-theme.mjs",
     "pretype-check": "npm run theme:check",
-    "type-check": "vue-tsc --noEmit"
+    "type-check": "vue-tsc --noEmit",
+    "preview:mp-weixin": "bash scripts/preview-weixin.sh"
   },
   "dependencies": {
     "@dcloudio/uni-app": "3.0.0-5010520260709002",

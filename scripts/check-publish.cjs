@@ -14,6 +14,7 @@ const db = new Map();
 const removed = [];
 let full = false;
 const uni = {
+  removeStorageSync: k => db.delete(k),
   getStorageSync: k => structuredClone(db.get(k)),
   setStorageSync(k, v) {
     if (full) throw Error('storage full');
@@ -25,12 +26,25 @@ const uni = {
   },
   removeSavedFile: ({ filePath }) => removed.push(filePath),
 };
+const migration = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync('src/utils/brand-storage.ts','utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, { exports: migration, uni });
 vm.runInNewContext(outputText, {
   exports: store, uni,
-  require: () => ({ authState: { session: { user } }, assertAuthenticated() {} }),
+  require: name => name === "../utils/brand-storage" ? migration : ({ authState: { session: { user } }, assertAuthenticated() {} }),
 });
 
 async function run() {
+  const oldKey = migration.legacyKey('jushe-publish-v1-42');
+  db.set(oldKey, { posts: [], draft: { pictures: ['saved/original'] } });
+  full = true;
+  assert.equal(store.library('42').draft.pictures[0], 'saved/original');
+  assert(db.has(oldKey));
+  full = false;
+  assert.equal(store.library('42').draft.pictures[0], 'saved/original');
+  assert(!db.has(oldKey) && db.has('jushe-publish-v1-42'));
+  db.clear();
   const form = store.emptyForm();
   assert(store.contentError(form));
   assert(store.timeError(form));

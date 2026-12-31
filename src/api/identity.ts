@@ -3,8 +3,18 @@ export interface AuthUser { id: string; nickname: string; avatarUrl: string }
 export interface LoginResult { accessToken: string; tokenType: "Bearer"; expiresIn: number; user: AuthUser }
 interface ResponseEntity<T> { code: string; msg: string; data: T; time: string }
 export class UnauthorizedError extends Error {}
+export const imageErrors: Record<string, string> = {
+  image_risky: "图片未通过审核，请更换图片",
+  image_pending: "图片审核中，请稍后用原图重试",
+  image_unavailable: "图片审核暂不可用，请稍后重试",
+};
 const messages: Record<string, string> = {
+  ...imageErrors,
   chat_invalid: "请检查消息内容", chat_closed: "邀请已处理或会话不可用", chat_failed: "消息服务暂不可用",
+  content_risky: "内容含有不适宜信息，请修改后重试",
+  content_frequent: "操作太频繁，请稍后再试",
+  content_review: "内容需要复核，请修改后重新提交",
+  content_unavailable: "内容检查暂时不可用，请稍后重试",
   meetup_invalid: "请检查活动信息、时间和图片",
   meetup_conflict: "活动已变化、已截止或名额已满，请刷新",
   meetup_unavailable: "活动不存在或无权操作",

@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/api"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/model"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/api"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/model"
 	"image"
 	"image/png"
 	"os"
@@ -38,7 +38,7 @@ func profileFixture(t *testing.T) (*ProfileSvc, *testProfiles) {
 	t.Helper()
 	users := &testUsers{user: model.User{ID: 42, Status: 1, Nickname: "微信用户"}}
 	profiles := &testProfiles{users: users}
-	return &ProfileSvc{Users: users, Profiles: profiles, AvatarDir: t.TempDir()}, profiles
+	return &ProfileSvc{Users: users, Profiles: profiles, AvatarDir: t.TempDir(), CheckImage: func(context.Context, int64, int, []byte) error { return nil }}, profiles
 }
 func TestProfileRoundTrip(t *testing.T) {
 	s, r := profileFixture(t)

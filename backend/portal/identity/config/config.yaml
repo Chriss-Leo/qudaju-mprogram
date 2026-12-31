@@ -1,5 +1,5 @@
 server:
-  name: qudaju-identity
+  name: jushe-identity
   http_port: 8081
   origins: []
 log:
@@ -14,5 +14,6 @@ redis:
 wechat:
   app_id: ""
   app_secret: ""
+  subscriptions: "" # JSON configuration, see docs/WECHAT-SUBSCRIPTIONS.md
 auth:
   session_ttl: 2h

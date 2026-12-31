@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Consent } from "../../stores/subscriptions";
 import { computed, ref, watch } from "vue";
 import { onBackPress, onLoad, onUnload } from "@dcloudio/uni-app";
 import FlowShell from "../../components/FlowShell.vue";
@@ -11,6 +12,11 @@ import { clearPublishedDraft } from "../../stores/publish";
 import { flowBack, flowError } from "../../utils/flow-navigation";
 import PlaceEditor from "../../components/PlaceEditor.vue";
 import { withNativeLoading } from "../../utils/loading";
+
+// #ifdef MP-WEIXIN
+import { useSubmitSubscriptions } from "../../stores/subscriptions";
+const askForReminders = useSubmitSubscriptions();
+// #endif
 
 let nativeMap = false;
 // #ifdef MP-WEIXIN
@@ -263,7 +269,12 @@ async function save(publish: boolean, exit = false) {
   busy.value = true;
   try {
     if (publish) {
-      const result = await withNativeLoading("正在提交", () => publishPost(f.value, requestId, original.value));
+      let subscriptions: Consent[] | undefined;
+      // #ifdef MP-WEIXIN
+      if (!original.value) subscriptions = await askForReminders();
+      if (uid !== user.value?.id) throw Error("登录状态已变化，请重新提交");
+      // #endif
+      const result = await withNativeLoading("正在提交", () => publishPost(f.value, requestId, original.value, subscriptions));
       postedId.value = result.id;
       if (!original.value) {
         try { clearPublishedDraft(uid); } catch { toast("发布成功，本机草稿清理失败"); }

@@ -26,6 +26,6 @@ onResize(({ size }) => { if (size) height.value = size.windowHeight; });
 .flow-shell__scroll { flex: 1; height: 0; min-height: 0; }
 .flow-shell__footer { padding: 18rpx 28rpx calc(18rpx + env(safe-area-inset-bottom)); background: $color-white; }
 /* #ifdef H5 */
-@media (min-width: 600px) { .flow-shell { height: var(--qudaju-preview-layout-height, var(--flow-height)); } }
+@media (min-width: 600px) { .flow-shell { height: var(--jushe-preview-layout-height, var(--flow-height)); } }
 /* #endif */
 </style>

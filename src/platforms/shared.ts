@@ -1,9 +1,11 @@
+import { removeLegacyKey } from "../utils/brand-storage";
 import type { PlatformAdapter } from "./types";
 
 export const createDemoAdapter = (name: PlatformAdapter["name"]): PlatformAdapter => ({
   name,
   bootstrap() {
-    uni.setStorageSync("qudaju-platform", name);
+    uni.setStorageSync("jushe-platform", name);
+    removeLegacyKey("jushe-platform");
   },
   async loginCode() { throw new Error("请在微信小程序中登录，此平台暂不支持微信登录"); },
   async requestPayment() {

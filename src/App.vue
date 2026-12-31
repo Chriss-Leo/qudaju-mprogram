@@ -14,9 +14,9 @@ onLaunch(() => {
     const syncPreviewScale = () => {
       // uni-app caps H5 rpx calculation at a 960px design viewport.
       const scale = window.innerWidth >= 600 ? 430 / 960 : 1;
-      document.documentElement.style.setProperty("--qudaju-preview-scale", String(scale));
+      document.documentElement.style.setProperty("--jushe-preview-scale", String(scale));
       document.documentElement.style.setProperty(
-        "--qudaju-preview-layout-height",
+        "--jushe-preview-layout-height",
         `${window.innerHeight / scale}px`,
       );
     };
@@ -74,8 +74,8 @@ button[disabled] { opacity: 0.48; }
     top: 0;
     left: 50%;
     width: 960px;
-    min-height: var(--qudaju-preview-layout-height, 100vh);
-    transform: scale(var(--qudaju-preview-scale, 1)) translateX(-50%);
+    min-height: var(--jushe-preview-layout-height, 100vh);
+    transform: scale(var(--jushe-preview-scale, 1)) translateX(-50%);
     transform-origin: top left;
     background: $color-compatF3F5F0;
     box-shadow: 0 0 52px $color-compatOverlay1;

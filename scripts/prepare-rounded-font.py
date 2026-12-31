@@ -18,7 +18,7 @@ selection = subset.Subsetter(options=subset.Options())
 selection.populate(text=chars)
 selection.subset(font)
 font.flavor = "woff2"
-target = Path("src/static/entry/fonts/qudaju-rounded-bold.woff2")
+target = Path("src/static/entry/fonts/jushe-rounded-bold.woff2")
 font.save(target)
 encoded = base64.b64encode(target.read_bytes()).decode()
 Path("src/assets/rounded-font.ts").write_text(

@@ -1,4 +1,8 @@
 <script setup lang="ts">
+// #ifdef MP-WEIXIN
+import { useSubscriptions } from "../../stores/subscriptions";
+useSubscriptions();
+// #endif
 import { computed, ref } from "vue";
 import FlowShell from "../../components/FlowShell.vue";
 import RegistrationCard from "../../components/RegistrationCard.vue";

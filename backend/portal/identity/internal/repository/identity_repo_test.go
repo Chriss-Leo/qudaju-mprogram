@@ -7,15 +7,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/db"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/model"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/db"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/model"
 	"github.com/spf13/viper"
 )
 
 // Opt in against a local development database only. All test rows roll back;
 // PostgreSQL identity sequences may advance, as with any rolled-back insert.
 func TestPhoneUpsertPostgres(t *testing.T) {
-	file := os.Getenv("QUDADJU_LOCAL_DB_TEST_CONFIG")
+	file := os.Getenv("JUSHE_LOCAL_DB_TEST_CONFIG")
 	if file == "" {
 		t.Skip("local PostgreSQL test not requested")
 	}

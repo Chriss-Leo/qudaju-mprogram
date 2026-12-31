@@ -17,6 +17,7 @@ assert.deepEqual(api.meetupShare(post, imageUrl), {
   title: post.title, path: "/pages/service-detail/index?id=" + post.id, imageUrl,
 });
 const fallback = api.meetupShare();
+assert.equal(fallback.title, "局社 · 发现同城好局");
 assert.ok(fs.existsSync("src" + fallback.imageUrl));
 assert.equal(api.meetupShare(post, "http://localhost/cover.jpg").imageUrl, fallback.imageUrl);
 assert.equal(api.meetupShare(post).imageUrl, fallback.imageUrl);

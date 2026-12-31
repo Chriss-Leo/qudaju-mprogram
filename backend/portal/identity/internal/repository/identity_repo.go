@@ -2,8 +2,8 @@ package repository
 
 import (
 	"context"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/db/repo"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/model"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/db/repo"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"time"

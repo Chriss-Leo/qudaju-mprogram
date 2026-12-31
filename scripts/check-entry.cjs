@@ -1,6 +1,6 @@
-const { chromium } = require(process.env.QUDADJU_PLAYWRIGHT_PATH || "playwright");
+const { chromium } = require(process.env.JUSHE_PLAYWRIGHT_PATH || "playwright");
 const assert = require("node:assert/strict");
-const base = process.env.QUDADJU_BASE_URL || "http://127.0.0.1:5173/";
+const base = process.env.JUSHE_BASE_URL || "http://127.0.0.1:5173/";
 (async () => {
   const browser = await chromium.launch({ headless: true });
   try {
@@ -11,7 +11,7 @@ const base = process.env.QUDADJU_BASE_URL || "http://127.0.0.1:5173/";
       await page.goto(base, { waitUntil: "networkidle" });
       await page.waitForSelector(".entry-cover__image--ready");
       await page.evaluate(() => document.fonts.ready);
-      assert(await page.evaluate(() => document.fonts.check('20px "QudajuRoundedBold"')), "Headline font missing");
+      assert(await page.evaluate(() => document.fonts.check('20px "JusheRoundedBold"')), "Headline font missing");
       await page.mouse.wheel(0, 800);
       assert(await page.evaluate(() => scrollY < 2), "Home must not scroll");
       assert.equal(await page.locator(".discovery-location:visible").count(), 0);

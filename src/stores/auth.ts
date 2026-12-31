@@ -1,3 +1,4 @@
+import { legacyKey, removeLegacyKey } from "../utils/brand-storage";
 import { computed, reactive } from "vue";
 import { identityAPI, UnauthorizedError, validUser, type AuthUser } from "../api/identity";
 import { getPlatformAdapter } from "../platforms";
@@ -5,7 +6,7 @@ import { requireIdentityURL } from "../config/identity";
 import { withNativeLoading } from "../utils/loading";
 
 interface Session { accessToken: string; expiresAt: number; user: AuthUser }
-const key = "qudaju-auth-session-v1";
+const key = "jushe-auth-session-v1";
 export const authState = reactive<{ status: "guest" | "checking" | "authenticated"; session: Session | null; error: string }>({ status: "guest", session: null, error: "" });
 export const isAuthenticated = computed(() => authState.status === "authenticated" && !!authState.session && authState.session.expiresAt > Date.now());
 let validation: Promise<boolean> | undefined;
@@ -19,11 +20,13 @@ function validSession(value: unknown): value is Session {
 export function clearAuth() {
   generation++; if (expiry) clearTimeout(expiry);
   authState.status = "guest"; authState.session = null;
+  removeLegacyKey(key);
   try { uni.removeStorageSync(key); } catch { /* Still clear in memory. */ }
 }
 function install(session: Session) {
   if (!validSession(session)) throw new Error("登录服务返回了无效会话");
   uni.setStorageSync(key, session);
+  removeLegacyKey(key);
   authState.session = session; authState.status = "authenticated"; authState.error = "";
   if (expiry) clearTimeout(expiry);
   expiry = setTimeout(() => clearAuth(), Math.max(0, session.expiresAt - Date.now()));
@@ -34,7 +37,7 @@ export async function restoreAuth(): Promise<boolean> {
   const start = generation;
   validation = (async () => {
     let cached: unknown;
-    try { cached = uni.getStorageSync(key); } catch { return false; }
+    try { cached = uni.getStorageSync(key) || uni.getStorageSync(legacyKey(key)); } catch { return false; }
     if (!validSession(cached)) { clearAuth(); return false; }
     const accessToken = cached.accessToken;
     authState.status = "checking";

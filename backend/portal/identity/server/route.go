@@ -2,10 +2,10 @@ package server
 
 import (
 	"context"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/api"
-	remoteapi "github.com/Chriss-Leo/qudaju-mprogram/backend/common/api/remote"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/request/middleware"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/controller"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/api"
+	remoteapi "github.com/Chriss-Leo/jushe-mprogram/backend/common/api/remote"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/request/middleware"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/controller"
 	"github.com/gin-gonic/gin"
 )
 
@@ -28,10 +28,10 @@ func RegisterApiRoutes(r *gin.Engine, deps *Dependency) {
 	{
 		protectedGroup.GET(api.AuthMe, middleware.ApiPermission("member"), controller.Me(deps.IdentitySvc))
 		protectedGroup.POST(api.AuthLogout, middleware.ApiPermission("member"), middleware.Audit("logout"), controller.Logout(deps.IdentitySvc))
-		protectedGroup.POST(api.AuthProfile, middleware.ApiPermission("member"), middleware.LoginRateLimit(deps.IdentitySvc.AllowLogin), middleware.Audit("profile_update"), controller.UpdateProfile(deps.ProfileSvc))
+		protectedGroup.POST(api.AuthProfile, middleware.ApiPermission("member"), middleware.LoginRateLimit(deps.IdentitySvc.AllowLogin), middleware.Audit("profile_update"), controller.UpdateProfile(deps.ProfileSvc, deps.Moderation))
 	}
 	// meetup_ctl.go: anonymous browsing, personalized only for verified sessions.
-	h := controller.Meetup{Svc: deps.MeetupSvc}
+	h := controller.Meetup{Guard: deps.Moderation, Svc: deps.MeetupSvc}
 	optional := func(c *gin.Context) {
 		if c.GetHeader("Authorization") != "" {
 			auth(c)
@@ -42,13 +42,16 @@ func RegisterApiRoutes(r *gin.Engine, deps *Dependency) {
 	v1.GET(api.Meetup, optional, h.List)
 	v1.GET(api.MeetupImage, h.Image)
 	member := protectedGroup.Group("", middleware.ApiPermission("member"))
+	subscriptions := controller.Subscription{Svc: deps.Subscriptions}
+	member.GET(api.Subscriptions, subscriptions.Options)
+	member.POST(api.Subscriptions, middleware.Audit("subscribe"), subscriptions.Grant)
 	member.POST(api.MeetupUpload, middleware.Audit("meetup_image"), h.Upload)
 	member.POST(api.Meetups, middleware.Audit("meetup_create"), h.Save)
 	member.POST(api.Meetup, middleware.Audit("meetup_edit"), h.Save)
 	member.POST(api.MeetupAction, middleware.Audit("meetup_action"), h.Change)
 	member.GET(api.MeetupMembers, middleware.Audit("meetup_members"), h.Members)
 	// chat_ctl.go: authenticated participants only.
-	chat := controller.Chat{Svc: deps.ChatSvc}
+	chat := controller.Chat{Guard: deps.Moderation, Svc: deps.ChatSvc}
 	member.GET(api.Inbox, chat.Inbox)
 	member.GET(api.InboxUnread, chat.Unread)
 	member.POST(api.InboxRead, chat.Read)

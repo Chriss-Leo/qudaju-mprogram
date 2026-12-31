@@ -1,4 +1,4 @@
-module github.com/Chriss-Leo/qudaju-mprogram/backend/common
+module github.com/Chriss-Leo/jushe-mprogram/backend/common
 
 go 1.25.0
 

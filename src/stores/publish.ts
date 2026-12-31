@@ -1,3 +1,4 @@
+import { readLocalRecord } from "../utils/brand-storage";
 import { authState, assertAuthenticated } from "./auth";
 
 export const categories: Record<string, string[]> = {
@@ -47,10 +48,10 @@ export function contentError(f: Form) {
 function key(user: string) {
   assertAuthenticated();
   if (authState.session?.user.id !== user) throw new Error("账号已切换，请重新进入");
-  return "qudaju-publish-v1-" + user;
+  return "jushe-publish-v1-" + user;
 }
 export function library(user: string): Library {
-  return uni.getStorageSync(key(user)) || { posts: [] };
+  return readLocalRecord<Library>(key(user)) || { posts: [] };
 }
 
 async function persistImage(path: string) {

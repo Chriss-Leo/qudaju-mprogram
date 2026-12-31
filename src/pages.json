@@ -8,7 +8,7 @@
   "pages": [
     {
       "path": "pages/index/index",
-      "style": { "navigationStyle": "custom", "navigationBarTitleText": "趣搭局", "navigationBarTextStyle": "white", "disableScroll": true }
+      "style": { "navigationStyle": "custom", "navigationBarTitleText": "局社", "navigationBarTextStyle": "white", "disableScroll": true }
     },
     {
       "path": "pages/login/index",
@@ -81,7 +81,7 @@
   ],
   "globalStyle": {
     "navigationBarTextStyle": "black",
-    "navigationBarTitleText": "趣搭局",
+    "navigationBarTitleText": "局社",
     "navigationBarBackgroundColor": "#F2F4EF",
     "backgroundColor": "#F2F4EF"
   },

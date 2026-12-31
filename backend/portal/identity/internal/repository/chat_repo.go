@@ -2,7 +2,7 @@ package repository
 
 import (
 	"context"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/model"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/model"
 	"gorm.io/gorm"
 	"time"
 )
@@ -15,6 +15,9 @@ func notice(tx *gorm.DB, user int64, id, body string) error {
 
 // Registration changes and inbox effects must commit together.
 func registrationEvents(tx *gorm.DB, m model.Meetup, r model.Registration, previous string) error {
+	if err := subscriptionEvents(tx, m, r, previous); err != nil {
+		return err
+	}
 	if m.Cancelled {
 		if err := tx.Exec("UPDATE public.chat_thread SET closed=true WHERE meetup_id=?", m.ID).Error; err != nil {
 			return err
@@ -131,7 +134,7 @@ func (r ChatRepo) Invite(ctx context.Context, uid, guest int64, group, id, note 
 		if res.RowsAffected != 1 {
 			return ErrConflict
 		}
-		return nil
+		return enqueue(tx, guest, group, "invite", id)
 	})
 }
 

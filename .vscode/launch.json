@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "趣搭局后端 · identity（本地）",
+      "name": "局社后端 · identity（本地）",
       "type": "go",
       "request": "launch",
       "mode": "debug",

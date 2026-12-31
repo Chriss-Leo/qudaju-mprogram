@@ -3,7 +3,7 @@ package util
 import (
 	"context"
 	"encoding/json"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/cache"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/cache"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 	"strings"

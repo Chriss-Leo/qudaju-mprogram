@@ -1,10 +1,10 @@
 package controller
 
 import (
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/consts/errcode"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/request"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/request/middleware"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/service"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/consts/errcode"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/request"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/request/middleware"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/service"
 	"github.com/gin-gonic/gin"
 	"io"
 	"mime"
@@ -12,7 +12,7 @@ import (
 	"strconv"
 )
 
-func UpdateProfile(svc *service.ProfileSvc) gin.HandlerFunc {
+func UpdateProfile(svc *service.ProfileSvc, guards ...*Moderation) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		value, ok := c.Get(middleware.PrincipalKey)
 		principal, valid := value.(middleware.Principal)
@@ -52,7 +52,13 @@ func UpdateProfile(svc *service.ProfileSvc) gin.HandlerFunc {
 				return
 			}
 		}
+		if len(guards) > 0 && !guards[0].allow(c, 1, c.Request.FormValue("nickname")) {
+			return
+		}
 		user, err := svc.Update(c.Request.Context(), id, c.Request.FormValue("nickname"), avatar)
+		if imageFailure(c, err) {
+			return
+		}
 		if err != nil {
 			request.Fail(c, err)
 			return

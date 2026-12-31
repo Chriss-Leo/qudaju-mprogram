@@ -1,4 +1,9 @@
 <script setup lang="ts">
+// #ifdef MP-WEIXIN
+import { useSubscriptions } from "../../stores/subscriptions";
+import WechatReminders from "../../components/WechatReminders.vue";
+useSubscriptions();
+// #endif
 import { computed, ref, watch } from "vue";
 import { onShow } from "@dcloudio/uni-app";
 import { authState } from "../../stores/auth";
@@ -29,6 +34,9 @@ function finish() { uni.showModal({ title: "结束这个局？", content: "结�
       <text class="flow-badge">{{ item.cancelled ? '已取消' : item.ended ? '已结束' : item.closed ? '报名截止' : '招募中' }}</text>
       <text>{{ item.joined }} / {{ item.capacity }} 人报名</text>
     </view>
+    <!-- #ifdef MP-WEIXIN -->
+    <WechatReminders v-if="!item.closed && !item.cancelled && !item.ended" :meetup-id="item.id" status="host" />
+    <!-- #endif -->
     <view class="flow-actions">
       <template v-if="!item.cancelled && !item.ended">
         <button class="flow-button flow-button--muted" @tap="confirmChange(item.id,'cancel',refresh)">取消活动</button>

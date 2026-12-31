@@ -41,8 +41,8 @@ function unsupportedLogin() { error.value = "请在微信小程序中使用手�
     <SurfaceHeader title="微信登录" back @back="back" />
     <view class="login-body">
       <view class="login-brand">
-        <image class="login-brand__logo" src="/static/brand/qudaju-wordmark-orange-ivory-v1.png" mode="aspectFit" aria-label="趣搭局" />
-        <text class="login-brand__tagline">好搭子 · 好时光</text>
+        <image class="login-brand__logo" src="/static/brand/jushe-wordmark-blue.png" mode="aspectFit" aria-label="局社" />
+        <text class="login-brand__tagline">有趣的人，自成一局</text>
       </view>
       <text class="login-description">登录后发布组局、申请报名，<br />管理你的活动与聊天邀请。</text>
       <!-- #ifdef MP-WEIXIN -->
@@ -63,8 +63,8 @@ function unsupportedLogin() { error.value = "请在微信小程序中使用手�
 .login-page { min-height: 100vh; color: $color-text; background: $color-white; }
 .login-body { padding: 100rpx 56rpx calc(40rpx + env(safe-area-inset-bottom)); }
 .login-brand { display: flex; flex-direction: column; align-items: center; gap: 13rpx; }
-.login-brand__logo { display: block; width: 380rpx; max-width: 100%; height: 100rpx; }
-.login-brand__tagline { padding-left: 7rpx; font-size: $font-size-v36rpx; line-height: $line-height-v1p4; font-weight: $font-weight-v700; letter-spacing: 7rpx; color: $color-accent; }
+.login-brand__logo { display: block; width: 300rpx; max-width: 100%; height: 128rpx; }
+.login-brand__tagline { padding-left: 3rpx; font-size: $font-size-v34rpx; line-height: $line-height-v1p4; font-weight: $font-weight-v700; letter-spacing: 3rpx; color: $color-primary; }
 .login-description { display: block; margin-top: 48rpx; color: $color-textSecondary; font-size: $font-size-v28rpx; line-height: $line-height-v1p75; }
 .login-action { width: 100%; min-height: 44px; padding: 26rpx 20rpx; margin-top: 70rpx; border-radius: $radius-v24rpx; font-size: $font-size-v30rpx; font-weight: $font-weight-v600; line-height: $line-height-v1p4; }
 .login-error { display: block; margin-top: 24rpx; color: $color-textSecondary; font-size: $font-size-v26rpx; line-height: $line-height-v1p6; }

@@ -6,9 +6,9 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/errs"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/model"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/repository"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/errs"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/model"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/repository"
 	_ "golang.org/x/image/webp"
 	"image"
 	"image/jpeg"
@@ -24,31 +24,34 @@ import (
 )
 
 type MeetupSvc struct {
-	Repo repository.MeetupRepo
-	Dir  string
+	CheckImage    ImageCheck
+	Subscriptions SubscriptionConfig
+	Repo          repository.MeetupRepo
+	Dir           string
 }
 type MeetupInput struct {
-	City      string   `json:"city"`
-	District  string   `json:"district"`
-	PlaceName string   `json:"placeName,omitempty"`
-	Latitude  *float64 `json:"latitude,omitempty"`
-	Longitude *float64 `json:"longitude,omitempty"`
-	RequestID string   `json:"requestId,omitempty"`
-	Revision  int      `json:"revision"`
-	Title     string   `json:"title"`
-	Body      string   `json:"body"`
-	Category  string   `json:"category"`
-	Tags      []string `json:"tags"`
-	Pictures  []string `json:"pictures"`
-	Start     string   `json:"start"`
-	End       string   `json:"end"`
-	Deadline  string   `json:"deadline"`
-	Area      string   `json:"area"`
-	Meeting   string   `json:"meeting,omitempty"`
-	Capacity  int      `json:"capacity"`
-	Review    bool     `json:"review"`
-	FeeCents  int64    `json:"feeCents"`
-	Usage     string   `json:"usage"`
+	Subscriptions []repository.Subscription `json:"subscriptions,omitempty"`
+	City          string                    `json:"city"`
+	District      string                    `json:"district"`
+	PlaceName     string                    `json:"placeName,omitempty"`
+	Latitude      *float64                  `json:"latitude,omitempty"`
+	Longitude     *float64                  `json:"longitude,omitempty"`
+	RequestID     string                    `json:"requestId,omitempty"`
+	Revision      int                       `json:"revision"`
+	Title         string                    `json:"title"`
+	Body          string                    `json:"body"`
+	Category      string                    `json:"category"`
+	Tags          []string                  `json:"tags"`
+	Pictures      []string                  `json:"pictures"`
+	Start         string                    `json:"start"`
+	End           string                    `json:"end"`
+	Deadline      string                    `json:"deadline"`
+	Area          string                    `json:"area"`
+	Meeting       string                    `json:"meeting,omitempty"`
+	Capacity      int                       `json:"capacity"`
+	Review        bool                      `json:"review"`
+	FeeCents      int64                     `json:"feeCents"`
+	Usage         string                    `json:"usage"`
 }
 type MeetupView struct {
 	DistanceM   *int `json:"distanceM,omitempty"`
@@ -66,10 +69,11 @@ type MeetupView struct {
 	Ended      bool   `json:"ended"`
 }
 type Action struct {
-	Action   string `json:"action"`
-	UserID   int64  `json:"userId,string"`
-	Note     string `json:"note"`
-	Revision int    `json:"revision"`
+	Subscriptions []repository.Subscription `json:"subscriptions,omitempty"`
+	Action        string                    `json:"action"`
+	UserID        int64                     `json:"userId,string"`
+	Note          string                    `json:"note"`
+	Revision      int                       `json:"revision"`
 }
 
 var cn = time.FixedZone("CST", 8*3600)
@@ -153,7 +157,7 @@ func (s MeetupSvc) Save(ctx context.Context, uid int64, id string, in MeetupInpu
 	if id == "" {
 		m.ID = "act-" + randomKey()
 	}
-	err := s.Repo.Save(ctx, &m, id != "")
+	err := s.Repo.Save(ctx, &m, id != "", s.Subscriptions.accepted(in.Subscriptions))
 	return m.ID, meetupErr(err)
 }
 func (s MeetupSvc) List(ctx context.Context, uid int64, id, scope string, offset int) ([]MeetupView, error) {
@@ -248,7 +252,11 @@ func (s MeetupSvc) Change(ctx context.Context, uid int64, id string, a Action) e
 	if target <= 0 || uid <= 0 || utf8.RuneCountInString(a.Note) > 120 {
 		return invalid()
 	}
-	return meetupErr(s.Repo.Change(ctx, id, target, func(m *model.Meetup, r *model.Registration, n int) error {
+	var grants []repository.Subscription
+	if a.Action == "apply" {
+		grants = s.Subscriptions.accepted(a.Subscriptions)
+	}
+	return meetupErr(s.Repo.Change(ctx, id, target, grants, func(m *model.Meetup, r *model.Registration, n int) error {
 		now := time.Now()
 		if m.Cancelled || !now.Before(m.EndsAt) {
 			return repository.ErrConflict
@@ -317,6 +325,16 @@ func (s MeetupSvc) Upload(ctx context.Context, uid int64, file io.Reader) (strin
 	if err != nil {
 		return "", invalid()
 	}
+	var encoded bytes.Buffer
+	if err = jpeg.Encode(&encoded, img, &jpeg.Options{Quality: 88}); err != nil || encoded.Len() >= 10<<20 {
+		return "", invalid()
+	}
+	if s.CheckImage == nil {
+		return "", ErrImageUnavailable
+	}
+	if err = s.CheckImage(ctx, uid, 4, encoded.Bytes()); err != nil {
+		return "", err
+	}
 	name := randomKey() + ".jpg"
 	if err = os.MkdirAll(s.Dir, 0700); err != nil {
 		return "", meetupErr(err)
@@ -326,7 +344,7 @@ func (s MeetupSvc) Upload(ctx context.Context, uid int64, file io.Reader) (strin
 	if err != nil {
 		return "", meetupErr(err)
 	}
-	err = jpeg.Encode(dst, img, &jpeg.Options{Quality: 88})
+	_, err = dst.Write(encoded.Bytes())
 	if closeErr := dst.Close(); err == nil {
 		err = closeErr
 	}

@@ -3,7 +3,7 @@ package errs
 import (
 	"errors"
 	"fmt"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/consts/errcode"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/consts/errcode"
 	"runtime/debug"
 
 	log "github.com/sirupsen/logrus"

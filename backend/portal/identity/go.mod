@@ -1,9 +1,9 @@
-module github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity
+module github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity
 
 go 1.25.0
 
 require (
-	github.com/Chriss-Leo/qudaju-mprogram/backend/common v0.0.0
+	github.com/Chriss-Leo/jushe-mprogram/backend/common v0.0.0
 	github.com/gin-gonic/gin v1.11.0
 	github.com/go-redis/redis/v8 v8.11.5
 	github.com/sirupsen/logrus v1.9.3
@@ -65,4 +65,4 @@ require (
 	resty.dev/v3 v3.0.0-beta.6 // indirect
 )
 
-replace github.com/Chriss-Leo/qudaju-mprogram/backend/common => ../../common
+replace github.com/Chriss-Leo/jushe-mprogram/backend/common => ../../common

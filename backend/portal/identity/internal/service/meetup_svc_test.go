@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/db"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/repository"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/db"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/repository"
 	"image"
 	"image/png"
 	"os"
@@ -24,11 +24,11 @@ func TestMeetupDB(t *testing.T) {
 		t.Fatal(e)
 	}
 	var name string
-	if e = g.Raw("SELECT current_database()").Scan(&name).Error; e != nil || !strings.HasPrefix(name, "qudaju_test_") {
+	if e = g.Raw("SELECT current_database()").Scan(&name).Error; e != nil || !strings.HasPrefix(name, "jushe_test_") {
 		t.Fatal("isolated DB required")
 	}
 	ctx := context.Background()
-	svc := MeetupSvc{Repo: repository.MeetupRepo{DB: g}, Dir: t.TempDir()}
+	svc := MeetupSvc{Repo: repository.MeetupRepo{DB: g}, Dir: t.TempDir(), CheckImage: func(context.Context, int64, int, []byte) error { return nil }}
 	var ids [3]int64
 	for i := range ids {
 		if e = g.Raw("INSERT INTO public.auth_user(wechat_app_id,wechat_open_id) VALUES('test',?) RETURNING id", randomKey()).Scan(&ids[i]).Error; e != nil {

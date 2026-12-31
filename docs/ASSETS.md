@@ -4,7 +4,7 @@
 
 | 目录 | 用途 |
 | --- | --- |
-| src/static/brand | 当前白橙透明字标 |
+| src/static/brand | 局社橙色透明字标，米白与蓝色装饰各一版 |
 | src/static/entry/city-walk.jpg | 首页摄影底图 |
 | src/static/entry/fonts | 资源圆体Bold标题子集、OFL许可证 |
 | src/static/entry/icons | 五个固定导航SVG及授权说明 |
@@ -18,7 +18,7 @@
 
 A方案运行时素材为独立生成的资产，不是从批准的整页UI图裁切。`src/static/profile-a/manifest.json`记录各资产的提示词、尺寸、格式、透明性与生成来源；票券PNG保留透明背景，不含等级、徽章或获得权益的含义。个人与局主头像为虚构人物，桌游主图为虚构活动场景。
 
-品牌字标当前仍有边缘瑕疵，按用户确认直接使用；后续可替换为清洁字标，不应静默重绘。
+方形组合标志使用 [576 像素透明版](brand/jushe/logo-576.png)。字标已缩小 10%，图形比例不变。圆形裁切场景使用[无字头像](brand/jushe/avatar-576.png)。
 
 2026-10-14的新资产来自独立照片条和独立头像联系表的素材提取与压缩，不从整页设计图裁切UI。照片网格、标题、费用、头像布局均为真实组件。已有桌游独立主图继续用作详情封面。
 
@@ -34,9 +34,13 @@ A方案运行时素材为独立生成的资产，不是从批准的整页UI图�
 
 2026-10-14 报名与聊天页面复用既有独立照片、虚构头像与 Phosphor 图标，未新增整页截图底图。功能图标增加脚本生成的 `check` 及 `white` 色调，供邀请页白色 X / 勾使用；白色色值读取主题的 `accentForeground`。
 
+## 局社品牌
+
+首页和登录页分别使用 `src/static/brand/jushe-wordmark-ivory.png` 和 `jushe-wordmark-blue.png`，标语为「有趣的人，自成一局」。[品牌源文件和导出说明](brand/jushe/README.md)保存在文档目录。
+
 ## 非运行时参考
 
-`docs/design/card-layout-comparison.png`中B是已选卡片结构；三张旧详情概念图为历史参考，不是当前实现依据。`.impeccable/mocks/A-profile-detail.png`是用户批准的我的与组局详情参考，实际页面使用独立素材和真实组件，并保留原首页与导航；合同见同目录的 `a-contract.md`。`docs/brand/miniapp-icon.png`为保留的小程序对外图候选最终版，发布时仍需用户确认。
+`docs/design/card-layout-comparison.png`中B是已选卡片结构；三张旧详情概念图为历史参考，不是当前实现依据。`.impeccable/mocks/A-profile-detail.png`是用户批准的我的与组局详情参考，实际页面使用独立素材和真实组件，并保留原首页与导航；合同见同目录的 `a-contract.md`。`docs/brand/miniapp-icon.png`使用局社四人图形，适配圆形裁切。平台后台尚需单独更新。
 
 旧候选图、提示词和大原图已可恢复归档，见清理记录。不把设计稿当作页面静态资源。
 

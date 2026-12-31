@@ -1,7 +1,7 @@
 import { chromium } from '/Users/chris/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-const base=process.env.QUDADJU_BASE_URL || 'http://127.0.0.1:5186/';
+const base=process.env.JUSHE_BASE_URL || 'http://127.0.0.1:5186/';
 const output='local-tests/profile-20261015';fs.mkdirSync(output,{recursive:true});
 const browser=await chromium.launch();
 try {
@@ -13,7 +13,7 @@ try {
   await page.route('http://127.0.0.1:8081/v1/auth/me/profile',route=>{ uploaded=route.request().headers()['content-type']?.startsWith('multipart/form-data') || false; if(failSave)return route.fulfill({json:{code:'3010107',data:null}}); user={id:'42',nickname:'小搭子',avatarUrl:'/v1/media/avatars/'+'a'.repeat(48)+'.jpg'};return route.fulfill({json:{code:'1000000',data:user}}); });
   await page.route('http://127.0.0.1:8081/v1/media/avatars/**',route=>route.fulfill({path:'src/static/profile-a/profile-avatar.jpg'}));
   await page.goto(base);await page.waitForFunction(()=>typeof uni !== 'undefined');
-  await page.evaluate(()=>uni.setStorageSync('qudaju-auth-session-v1',{accessToken:'a'.repeat(43),expiresAt:Date.now()+7200000,user:{id:'42',nickname:'微信用户',avatarUrl:''}}));
+  await page.evaluate(()=>uni.setStorageSync('jushe-auth-session-v1',{accessToken:'a'.repeat(43),expiresAt:Date.now()+7200000,user:{id:'42',nickname:'微信用户',avatarUrl:''}}));
   await page.goto(base+'#/pages/login/index');await page.locator('.login-action').click();await page.getByText('请在微信小程序中使用手机号一键登录。',{exact:true}).waitFor();assert.equal(await page.locator('.profile-form').count(),0,'login must not open custom profile sheet');
   await page.goto(base+'#/pages/profile/index');await page.locator('.edit-profile').click();await page.locator('.profile-form').waitFor();assert.ok(page.url().includes('/pages/profile/index'),'profile editing stays optional in My');
   await page.screenshot({path:`${output}/empty-${width}.png`});

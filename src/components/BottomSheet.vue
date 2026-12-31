@@ -50,7 +50,7 @@ const emit = defineEmits<{ close: [] }>();
 .plain .sheet__close::after { border: 0; }
 /* #ifdef H5 */
 @media (min-width: 600px) {
-  .sheet { left: 50%; right: auto; width: 960px; max-height: calc(84vh / var(--qudaju-preview-scale, 1)); transform: translateX(-50%) scale(var(--qudaju-preview-scale, 1)); transform-origin: bottom center; }
+  .sheet { left: 50%; right: auto; width: 960px; max-height: calc(84vh / var(--jushe-preview-scale, 1)); transform: translateX(-50%) scale(var(--jushe-preview-scale, 1)); transform-origin: bottom center; }
 }
 /* #endif */
 </style>

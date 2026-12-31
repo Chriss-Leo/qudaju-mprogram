@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/api"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/service"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/api"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/service"
 	"github.com/gin-gonic/gin"
 )
 

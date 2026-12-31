@@ -1,15 +1,18 @@
 package controller
 
 import (
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/consts/errcode"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/request"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/request/middleware"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/service"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/consts/errcode"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/request"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/request/middleware"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/service"
 	"github.com/gin-gonic/gin"
 	"strconv"
 )
 
-type Meetup struct{ Svc service.MeetupSvc }
+type Meetup struct {
+	Guard *Moderation
+	Svc   service.MeetupSvc
+}
 
 func actor(c *gin.Context) int64 {
 	v, _ := c.Get(middleware.PrincipalKey)
@@ -36,6 +39,9 @@ func (h Meetup) Save(c *gin.Context) {
 		request.Fail(c, errcode.ParameterError)
 		return
 	}
+	if !h.Guard.allow(c, 4, append([]string{input.Title, input.Body, input.Usage, input.Area, input.Meeting, input.PlaceName, input.City, input.District, input.Category}, input.Tags...)...) {
+		return
+	}
 	id, e := h.Svc.Save(c.Request.Context(), actor(c), c.Param("id"), input)
 	if e != nil {
 		request.Fail(c, e)
@@ -47,6 +53,9 @@ func (h Meetup) Change(c *gin.Context) {
 	var a service.Action
 	if c.ShouldBindJSON(&a) != nil {
 		request.Fail(c, errcode.ParameterError)
+		return
+	}
+	if a.Action == "apply" && !h.Guard.allow(c, 2, a.Note) {
 		return
 	}
 	if e := h.Svc.Change(c.Request.Context(), actor(c), c.Param("id"), a); e != nil {
@@ -64,6 +73,9 @@ func (h Meetup) Members(c *gin.Context) {
 	request.OK(c, rows)
 }
 func (h Meetup) Upload(c *gin.Context) {
+	if !h.Guard.allow(c, 5) {
+		return
+	}
 	if c.Request.ParseMultipartForm(2<<20) != nil {
 		request.Fail(c, errcode.ParameterError)
 		return
@@ -76,6 +88,9 @@ func (h Meetup) Upload(c *gin.Context) {
 	}
 	defer file.Close()
 	name, e := h.Svc.Upload(c.Request.Context(), actor(c), file)
+	if imageFailure(c, e) {
+		return
+	}
 	if e != nil {
 		request.Fail(c, e)
 		return

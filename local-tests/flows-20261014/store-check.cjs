@@ -16,11 +16,11 @@ function moduleAt(file, dependencies) {
 }
 function create() {
   const groups = moduleAt('src/mocks/group-cards.ts', {});
-  return moduleAt('src/stores/meetups.ts', { vue, '../mocks/group-cards': groups, './auth': auth });
+  return moduleAt('src/stores/meetups.ts', { vue, '../utils/brand-storage': moduleAt('src/utils/brand-storage.ts', {}), './online': {online:Object.create(null),asCard:()=>undefined}, '../mocks/group-cards': groups, './auth': auth });
 }
 (async () => {
   const s = create();
-  storage.set('qudaju-local-meetups-v2:fixture', JSON.parse(JSON.stringify(s.meetupState)));
+  storage.set('jushe-local-meetups-v2:fixture', JSON.parse(JSON.stringify(s.meetupState)));
   authState.session = { user: { id: 'fixture', nickname: 'Test', avatarUrl: '' } };
   assert.equal(s.getGroup('__proto__'), undefined);
   assert.equal(s.getGroup('outdoor-01').joined, 6);
@@ -61,7 +61,7 @@ function create() {
   const restored = create();
   assert.equal(restored.myRegistration('photo-01').status, 'joined');
   assert.equal(restored.myRegistration('outdoor-01').status, 'withdrawn');
-  storage.set('qudaju-local-meetups-v2:fixture', { version: 2, registrations: null });
+  storage.set('jushe-local-meetups-v2:fixture', { version: 2, registrations: null });
   assert.equal(create().myRegistration('outdoor-01'), undefined);
   console.log('Local rules: ownership, relationship, invitation acceptance, message gating, withdrawal, payment seat count, host review, closure, persistence and corrupt storage fallback passed.');
 })().catch(error => { console.error(error); process.exitCode = 1; });

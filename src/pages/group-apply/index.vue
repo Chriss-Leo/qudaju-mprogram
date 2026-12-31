@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Consent } from "../../stores/subscriptions";
 import { usePosts, online, change, isRemote } from "../../stores/online";
 import { registrationView } from "../../utils/registration-view";
 import { computed, ref, watch } from "vue";
@@ -7,15 +8,46 @@ import FlowShell from "../../components/FlowShell.vue";
 import ActivityContext from "../../components/ActivityContext.vue";
 import { applyToGroup, getGroup } from "../../stores/meetups";
 import { flowError } from "../../utils/flow-navigation";
+// #ifdef MP-WEIXIN
+import { useSubmitSubscriptions } from "../../stores/subscriptions";
+const askForReminders = useSubmitSubscriptions();
+// #endif
 const id = useFlowId("group-apply"); const note = ref(""); const submitting = ref(false);
 const { loading, error } = usePosts("", id);
 const post = computed(() => online[id.value]);
 const group = computed(() => getGroup(id.value));
 const info = computed(() => group.value && registrationView(group.value));
 watch(id, () => { note.value = ""; });
-async function submit() { if (submitting.value) return; submitting.value = true; try {
-  if (isRemote(id.value)) await change(id.value,"apply",{note:note.value});
-  else applyToGroup(id.value, note.value); uni.redirectTo({ url: "/pages/my-registrations/index" }); } catch (error) { flowError(error); } finally { submitting.value = false; } }
+const unavailable = computed(() => {
+  if (!isRemote(id.value)) return false;
+  const p = post.value;
+  return !p || p.closed || p.own || p.cancelled || p.ended || p.joined >= p.capacity ||
+    !["", "withdrawn", "rejected"].includes(p.status);
+});
+async function submit() {
+  if (submitting.value || loading.value || unavailable.value) return;
+  submitting.value = true;
+  try {
+    const item = post.value;
+    if (isRemote(id.value) && item) {
+      let subscriptions: Consent[] | undefined;
+      // #ifdef MP-WEIXIN
+      subscriptions = await askForReminders(item);
+      if (id.value !== item.id || item.revision !== post.value?.revision || unavailable.value) {
+        throw Error("活动状态已变化，请重新确认");
+      }
+      // #endif
+      await change(item.id, "apply", { note: note.value, subscriptions });
+    } else {
+      applyToGroup(id.value, note.value);
+    }
+    uni.redirectTo({ url: "/pages/my-registrations/index" });
+  } catch (error) {
+    flowError(error);
+  } finally {
+    submitting.value = false;
+  }
+}
 </script>
 <template>
   <FlowShell title="确认报名" fallback="/pages/groups/index">
@@ -39,7 +71,7 @@ async function submit() { if (submitting.value) return; submitting.value = true;
     <template v-if="group" #footer>
       <text v-if="post" class="flow-muted apply-local">{{ post.feeCents ? '将提交真实报名，暂不支持在线付款。' : '确认后将向局主提交报名信息。' }}</text>
       <text v-else class="flow-muted apply-local">仅在本机演示，不会发送真实申请或扣款。</text>
-      <button class="flow-button action-accent" :disabled="submitting || loading || post?.closed || post?.own" @tap="submit">
+      <button class="flow-button action-accent" :disabled="submitting || loading || unavailable" @tap="submit">
         {{ group.admission === '局主审核' ? '提交报名申请' : group.fund ? '提交报名，待付款' : '确认加入' }}
       </button>
     </template>

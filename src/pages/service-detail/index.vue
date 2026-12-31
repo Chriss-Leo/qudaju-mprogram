@@ -5,6 +5,9 @@ import PersonSheet from "../../components/PersonSheet.vue";
 import { meetupShare } from "../../utils/meetup-share";
 // #ifdef MP-WEIXIN
 import { onShareAppMessage } from "@dcloudio/uni-app";
+import WechatReminders from "../../components/WechatReminders.vue";
+import { useSubscriptions } from "../../stores/subscriptions";
+useSubscriptions();
 // #endif
 import { usePosts, online, savingFavorite, setFavorite } from "../../stores/online";
 import { theme } from "../../theme";
@@ -138,6 +141,10 @@ function copyLink() {
           <!-- #endif -->
         </view>
       </view>
+      <!-- #ifdef MP-WEIXIN -->
+      <WechatReminders v-if="post?.status === 'joined' && !post.cancelled && !post.ended"
+        :meetup-id="post.id" status="joined" start-only />
+      <!-- #endif -->
       <view class="detail-joining"><text class="detail-heading">加入方式</text><text class="detail-description">{{ info?.rule }}</text><view class="detail-rule"><view v-for="step in steps" :key="step.title" class="detail-step"><view class="detail-step__icon"><UiIcon :name="step.icon" /></view><view><text>{{ step.title }}</text><text>{{ step.description }}</text></view></view></view></view>
       <view v-if="post" class="detail-about">
         <text class="detail-heading">活动安排</text>
@@ -237,6 +244,6 @@ button:focus-visible { outline: 3rpx solid $color-primary; outline-offset: 3rpx;
 .detail-empty button { margin: 18rpx 0; color: $color-white; background: $color-primary; border-radius: $radius-v24rpx; font-size: $font-size-v28rpx; }
 @media (max-width: 350px) { .detail-enrolled__count > text { font-size: $font-size-v21rpx; } }
 /* #ifdef H5 */
-.meetup-detail { height: var(--qudaju-preview-layout-height, 100dvh) !important; }
+.meetup-detail { height: var(--jushe-preview-layout-height, 100dvh) !important; }
 /* #endif */
 </style>

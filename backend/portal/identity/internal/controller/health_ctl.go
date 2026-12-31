@@ -2,7 +2,7 @@ package controller
 
 import (
 	"context"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/request"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/request"
 	"github.com/gin-gonic/gin"
 	"time"
 )

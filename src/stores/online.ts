@@ -1,6 +1,7 @@
+import type { Consent } from "./subscriptions";
 import { computed, reactive, ref, watch, type Ref } from "vue";
 import { onShow } from "@dcloudio/uni-app";
-import { request, UnauthorizedError } from "../api/identity";
+import { imageErrors, request, UnauthorizedError } from "../api/identity";
 import { identityBaseURL, requireIdentityURL } from "../config/identity";
 import { authState, clearAuth, restoreAuth, assertAuthenticated } from "./auth";
 import type { Registration, RegistrationStatus } from "./meetups";
@@ -117,7 +118,7 @@ async function upload(path: string, session: string) {
       header: { Authorization: "Bearer " + session }, timeout: 30000 });
     if (result.statusCode === 401) { if (token() === session) clearAuth(); throw Error("请重新登录"); }
     const body = JSON.parse(result.data);
-    if (body.code !== "1000000" || !body.data?.name) throw Error("图片上传失败，请检查图片格式和大小");
+    if (body.code !== "1000000" || !body.data?.name) throw Error(imageErrors[body?.code] || "图片上传失败，请检查图片格式和大小");
     return String(body.data.name);
   } finally {
     // #ifdef H5
@@ -125,18 +126,25 @@ async function upload(path: string, session: string) {
     // #endif
   }
 }
-export async function publishPost(form: Form, requestId: string, original?: Post) {
+export async function publishPost(form: Form, requestId: string, original?: Post, subscriptions?: Consent[]) {
   assertAuthenticated();
   const session = token()!;
   const pictures: string[] = [];
   for (const src of form.pictures) {
     if (session !== token()) throw Error("账号已切换");
     const existing = original?.pictures.find(key => media(key) === src);
-    pictures.push(existing || await upload(src, session));
+    try {
+      pictures.push(existing || await upload(src, session));
+    } catch (error) {
+      if (error instanceof Error && Object.values(imageErrors).includes(error.message)) {
+        throw Error(`第${pictures.length + 1}张${error.message}`);
+      }
+      throw error;
+    }
   }
   if (session !== token()) throw Error("账号已切换");
   const { count, price, paid, ...rest } = form;
-  return call<{id:string}>(original ? "/" + original.id : "", { ...rest, meeting: form.meeting.trim() || form.placeName, requestId, pictures,
+  return call<{id:string}>(original ? "/" + original.id : "", { ...rest, subscriptions, meeting: form.meeting.trim() || form.placeName, requestId, pictures,
     capacity: Number(count), revision: original?.revision || 0, feeCents: paid ? Math.round(Number(price)*100) : 0 });
 }
 

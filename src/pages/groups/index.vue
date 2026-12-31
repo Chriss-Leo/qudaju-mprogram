@@ -384,7 +384,7 @@ async function applyFilters() {
 .search-dialog__actions button:first-child { border-color: $color-primary; color: $color-primary; background: $color-white; }
 .search-dialog__actions button:last-child { flex: 1.5; border-color: $color-primary; background: $color-primary; color: $color-white; font-weight: $font-weight-v600; }
 /* #ifdef H5 */
-@media (min-width: 600px) { .home-page { height: var(--qudaju-preview-layout-height, 100vh); } .search-dialog { width: 880px; max-height: calc(86vh / var(--qudaju-preview-scale, 1)); transform: translate(-50%, -50%) scale(var(--qudaju-preview-scale, 1)); } }
+@media (min-width: 600px) { .home-page { height: var(--jushe-preview-layout-height, 100vh); } .search-dialog { width: 880px; max-height: calc(86vh / var(--jushe-preview-scale, 1)); transform: translate(-50%, -50%) scale(var(--jushe-preview-scale, 1)); } }
 /* #endif */
 @media (max-height: 700px) { .search-dialog__filters { height: 380rpx; } }
 .activity-discovery { position: relative; background: $color-white; }

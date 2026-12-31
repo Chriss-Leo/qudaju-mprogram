@@ -5,17 +5,23 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/cache"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/config"
-	dbcommon "github.com/Chriss-Leo/qudaju-mprogram/backend/common/db"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/starter"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/model"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/server"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/cache"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/config"
+	dbcommon "github.com/Chriss-Leo/jushe-mprogram/backend/common/db"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/rpc"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/starter"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/model"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/repository"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/service"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/server"
 	"github.com/gin-gonic/gin"
 	"github.com/go-redis/redis/v8"
 	log "github.com/sirupsen/logrus"
+	"net/url"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -94,7 +100,30 @@ func run() error {
 	cache.RDB = client
 	root, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	srv := server.New(conf, db, client)
+	if !db.Migrator().HasTable("public.wechat_subscription") {
+		return errors.New("subscription migration missing; apply 008_subscriptions.up.sql")
+	}
+	opts, err := service.ParseSubscriptions(conf.WeChat.Subscriptions)
+	if err != nil {
+		return err
+	}
+	wx := rpc.NewWeChatClient(conf.WeChat.AppID, conf.WeChat.AppSecret)
+	subscriptions := service.SubscriptionSvc{Repo: repository.SubscriptionRepo{DB: db}, AppID: conf.WeChat.AppID, Config: opts, Sender: wx}
+	origin := strings.TrimRight(conf.Media.ReviewOrigin, "/")
+	if origin != "" || conf.Media.ReviewToken != "" {
+		u, e := url.Parse(origin)
+		if e != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || len(conf.Media.ReviewToken) < 3 {
+			return errors.New("invalid image review origin or token")
+		}
+	}
+	images := &service.ImageReview{DB: db, Cache: client, WX: wx, Dir: filepath.Join(conf.Media.AvatarDir, ".review"), Origin: origin, Token: conf.Media.ReviewToken}
+	srv := server.New(conf, db, client, wx, subscriptions, images)
+	if origin != "" {
+		go images.Cleanup(root)
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); subscriptions.Run(root) }()
+	defer func() { stop(); <-done }()
 	log.WithField("service", conf.Server.Name).Info("dependencies ready; starting listener")
 	return starter.EnableHTTP(root, fmt.Sprintf(":%d", conf.Server.Port), srv)
 }

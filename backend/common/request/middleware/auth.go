@@ -2,9 +2,9 @@ package middleware
 
 import (
 	"context"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/api"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/consts/errcode"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/common/request"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/api"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/consts/errcode"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/common/request"
 	"github.com/gin-gonic/gin"
 	log "github.com/sirupsen/logrus"
 	"net/http"
@@ -79,6 +79,8 @@ func RegisterMdl(r *gin.Engine, origins []string) {
 		limit := int64(4096)
 		if c.Request.Method == http.MethodPost {
 			switch c.FullPath() {
+			case "/v1/review/wechat":
+				limit = 128 << 10
 			case "/v1" + api.MeetupUpload:
 				limit = 11 << 20
 			case "/v1" + api.Meetups, "/v1" + api.Meetup:

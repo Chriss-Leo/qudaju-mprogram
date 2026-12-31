@@ -3,7 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
-	"github.com/Chriss-Leo/qudaju-mprogram/backend/portal/identity/internal/model"
+	"github.com/Chriss-Leo/jushe-mprogram/backend/portal/identity/internal/model"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 	"time"
@@ -63,7 +63,7 @@ func locked(tx *gorm.DB, id string) (model.Meetup, error) {
 	}
 	return m, err
 }
-func (r MeetupRepo) Save(ctx context.Context, m *model.Meetup, edit bool) error {
+func (r MeetupRepo) Save(ctx context.Context, m *model.Meetup, edit bool, grants []Subscription) error {
 	return r.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if edit {
 			old, err := locked(tx, m.ID)
@@ -120,12 +120,15 @@ func (r MeetupRepo) Save(ctx context.Context, m *model.Meetup, edit bool) error 
 				return ErrDenied
 			}
 		}
+		if !edit {
+			saveConsents(tx, m.ID, m.OwnerID, grants)
+		}
 		return nil
 	})
 }
 
 // Every mutation, including cancellation, locks the parent before counting seats.
-func (r MeetupRepo) Change(ctx context.Context, id string, uid int64, fn func(*model.Meetup, *model.Registration, int) error) error {
+func (r MeetupRepo) Change(ctx context.Context, id string, uid int64, grants []Subscription, fn func(*model.Meetup, *model.Registration, int) error) error {
 	return r.DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		m, err := locked(tx, id)
 		if err != nil {
@@ -152,7 +155,11 @@ func (r MeetupRepo) Change(ctx context.Context, id string, uid int64, fn func(*m
 		if m.Cancelled {
 			return tx.Model(&m).Update("cancelled", true).Error
 		}
-		return tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&reg).Error
+		if err := tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&reg).Error; err != nil {
+			return err
+		}
+		saveConsents(tx, m.ID, uid, grants)
+		return nil
 	})
 }
 

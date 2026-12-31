@@ -23,10 +23,11 @@ const (
 )
 
 const (
-	Inbox        = "/inbox"
-	InboxUnread  = "/inbox/unread"
-	InboxRead    = "/inbox/read"
-	Invite       = "/meetups/:id/invite"
-	Thread       = "/chats/:id"
-	ThreadAction = "/chats/:id/action"
+	Subscriptions = "/wechat/subscriptions"
+	Inbox         = "/inbox"
+	InboxUnread   = "/inbox/unread"
+	InboxRead     = "/inbox/read"
+	Invite        = "/meetups/:id/invite"
+	Thread        = "/chats/:id"
+	ThreadAction  = "/chats/:id/action"
 )

@@ -6,7 +6,15 @@ Go 身份服务配置、迁移与启动见 [backend/README.md](../backend/README
 
 微信适配层调用 `uni.login`，一次性 code 交给 Go 服务换取业务会话。H5、支付宝、小红书暂不提供微信登录替身。私有页通过 `AuthBoundary` 隐藏未授权内容，统一导航拦截转登录后返回原页面；缓存恢复必须调用 `/me`。发布入口目前仍是待接入功能，登录不会把它变成真实发布接口。
 
-会话键为 `qudaju-auth-session-v1`，本地流程键为 `qudaju-local-meetups-v2:<服务端用户ID>`。新账号从空个人记录开始，不迁移旧固定身份的 v1 数据。下方固定 `me` 与截图测试是登录门禁加入前的历史调试记录，不适用于匿名访问私有页；`me` 现在仅为本地参与者别名，不能作为服务端授权身份。
+会话键为 `jushe-auth-session-v1`，本地流程键为 `jushe-local-meetups-v2:<服务端用户ID>`。新账号从空个人记录开始，不迁移旧固定身份的 v1 数据。下方固定 `me` 与截图测试是登录门禁加入前的历史调试记录，不适用于匿名访问私有页；`me` 现在仅为本地参与者别名，不能作为服务端授权身份。
+
+## 品牌与数据兼容性
+
+本地数据库已更名为 `jushe`，服务名为 `jushe-identity`，Go 模块使用 `github.com/Chriss-Leo/jushe-mprogram`。测试库使用 `jushe_test_` 前缀。历史 SQL 保留原始 schema 名称。
+
+旧设备会话经服务端验证后写入新键。活动与草稿按账号读取旧数据，写入并回读一致后清理旧键。Redis 使用 `jushe:identity:` 前缀。其他环境切换前应停止旧服务，备份数据库，核对目标库和缓存键冲突，按原过期时间迁移旧键，再更新连接串并检查 /health/ready。
+
+启动 H5 后，可运行 `JUSHE_PLAYWRIGHT_PATH=/path/to/playwright node scripts/check-brand.cjs` 检查首页和登录页。使用 `JUSHE_BASE_URL` 指定服务地址。运行 `node scripts/check-meetup-share.cjs` 检查分享标题和封面回退。
 
 ## 启动与检查
 
@@ -61,9 +69,9 @@ npm run build:h5
 ## 回归检查
 
 ```bash
-QUDADJU_PLAYWRIGHT_PATH=/path/to/playwright node scripts/check-entry.cjs
+JUSHE_PLAYWRIGHT_PATH=/path/to/playwright node scripts/check-entry.cjs
 ```
 
-需可用Playwright及Chromium；默认读取 `http://127.0.0.1:5173/`，可用 `QUDADJU_BASE_URL` 覆盖。此依赖不是运行时业务包。
+需可用Playwright及Chromium；默认读取 `http://127.0.0.1:5173/`，可用 `JUSHE_BASE_URL` 覆盖。此依赖不是运行时业务包。
 
 图标重建：`node scripts/prepare-entry-assets.mjs`。标题字体重建：`python3 scripts/prepare-rounded-font.py /path/to/ResourceHanRoundedCN-Bold.ttf`；需要fontTools和Brotli。字体源文件从作者发布页获取，见素材说明。不要将完整中文字体加入静态目录。

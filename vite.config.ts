@@ -9,7 +9,7 @@ generateTheme();
 export default defineConfig({
   plugins: [
     {
-      name: "qudaju-theme-tokens",
+      name: "jushe-theme-tokens",
       configureServer(server) {
         server.watcher.add("src/theme/tokens.json");
         const update = (file: string) => { if (file.replace(/\\/g, "/").endsWith("/src/theme/tokens.json")) generateTheme(); };
