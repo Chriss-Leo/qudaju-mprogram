@@ -1,5 +1,10 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium } from '/Users/chris/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 import assert from 'node:assert/strict';
+const output = mkdtempSync(join(tmpdir(), 'jushe-flows-20261014-'));
+console.log('截图目录', output);
 const browser = await chromium.launch();
 const errors = [];
 const routes = [['registrations','my-registrations',''],['hosted','my-hosted',''],['members','group-members','my-game'],['messages','messages',''],['invite','chat-invitation','invite-me'],['chat','chat','invite-active'],['history','chat','invite-history'],['apply','group-apply','guide-02']];
@@ -11,7 +16,7 @@ if (!process.env.SKIP_SCREENSHOTS) for (const width of [393,320,1200]) {
     await page.goto(url(route,id));
     await page.locator('.flow-shell').waitFor();
     await page.waitForFunction(()=>[...document.images].every(i=>i.complete));
-    await page.screenshot({path:`local-tests/flows-20261014/${name}-${width}.png`});
+    await page.screenshot({path:`${output}/${name}-${width}.png`});
     if(width<600) assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,`${name} overflow ${width}`);
   }
   await page.close();

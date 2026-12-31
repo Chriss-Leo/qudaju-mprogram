@@ -1,5 +1,10 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium } from '/Users/chris/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 import assert from 'node:assert/strict';
+const output = mkdtempSync(join(tmpdir(), 'jushe-flows-20261014-'));
+console.log('截图目录', output);
 const browser = await chromium.launch();
 const errors=[];
 for(const width of [320,393,1200]) {
@@ -14,14 +19,14 @@ for(const width of [320,393,1200]) {
   assert.ok(note.y>avatar.y+avatar.height,'gray information is a separate lower row');
   assert.ok(action.y>=heading.y+heading.height && action.width<152*width/750,'compact action beside lower information');
   assert.equal(await page.locator('.message-explanation .ui-icon').count(),1);
-  await page.screenshot({path:`local-tests/flows-20261014/messages-polished-${width}.png`});
+  await page.screenshot({path:`${output}/messages-polished-${width}.png`});
   await page.goto('http://127.0.0.1:5173/#/pages/chat/index?id=invite-active');
   await page.locator('.chat-input').waitFor();
   await page.locator('.chat-input input').fill('确认聊天框与按钮比例');
   const [input,send,composer]=await Promise.all(['.chat-input','.chat-send','.chat-composer'].map(selector=>page.locator(selector).boundingBox()));
   assert.ok(Math.abs(input.height-send.height)<1,'chat controls same height');
   assert.ok(send.width/composer.width>.19 && send.width/composer.width<.25,'send button should occupy approximately one fifth');
-  await page.screenshot({path:`local-tests/flows-20261014/chat-polished-${width}.png`});
+  await page.screenshot({path:`${output}/chat-polished-${width}.png`});
   await page.goto('http://127.0.0.1:5173/#/pages/chat/index?id=invite-history');
   await page.locator('.chat-closed').waitFor();
   const notice=await page.locator('.chat-closed').boundingBox();
@@ -33,7 +38,7 @@ for(const width of [320,393,1200]) {
   assert.equal(await page.locator('.chat-closed .ui-icon').count(),1);
   assert.equal(await page.locator('.chat-input').count(),0);
   await page.waitForFunction(()=>[...document.images].every(i=>i.complete));
-  await page.screenshot({path:`local-tests/flows-20261014/history-polished-${width}.png`});
+  await page.screenshot({path:`${output}/history-polished-${width}.png`});
   await page.close();
 }
 // Model actual capsule API geometry; not a substitute for a WeChat true-device test.
@@ -46,7 +51,7 @@ const row=await page.locator('.surface-header__row').boundingBox();
 const icon=await page.locator('.header-button .ui-icon').boundingBox();
 assert.ok(Math.abs(row.y-54)<1 && Math.abs(row.height-32)<1,'header must follow capsule top/height');
 assert.ok(Math.abs(icon.y+icon.height/2-70)<1,'message icon and capsule share centerline');
-await page.screenshot({path:'local-tests/flows-20261014/profile-capsule-modeled-393.png'});
+await page.screenshot({path:`${output}/profile-capsule-modeled-393.png`});
 assert.deepEqual(errors,[]);
 await browser.close();
 console.log('320/393/desktop: message action alignment, chat ratio/heights, full-width centered lock notice; modeled capsule API centerline passed.');

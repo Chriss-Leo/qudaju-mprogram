@@ -1,5 +1,10 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium } from '/Users/chris/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 import assert from 'node:assert/strict';
+const output = mkdtempSync(join(tmpdir(), 'jushe-detail-refresh-20261014-'));
+console.log('截图目录', output);
 const browser = await chromium.launch({ headless: true });
 const errors = [];
 for (const width of [393, 320]) {
@@ -18,13 +23,13 @@ for (const width of [393, 320]) {
   assert.equal(await page.locator('.detail-enrolled .avatar-stack__portrait').count(), 4);
   const header = await page.locator('.surface-header').boundingBox();
   const footer = await page.locator('.detail-actions').boundingBox();
-  await page.screenshot({ path: `local-tests/detail-refresh-20261014/runtime-detail-${width}.png` });
+  await page.screenshot({ path: `${output}/runtime-detail-${width}.png` });
   await page.locator('.detail-scroll .uni-scroll-view').last().evaluate(el => { el.scrollTop = el.scrollHeight; });
   const afterHeader = await page.locator('.surface-header').boundingBox();
   const afterFooter = await page.locator('.detail-actions').boundingBox();
   assert.equal(header.y, afterHeader.y);
   assert.equal(footer.y, afterFooter.y);
-  await page.screenshot({ path: `local-tests/detail-refresh-20261014/runtime-detail-bottom-${width}.png` });
+  await page.screenshot({ path: `${output}/runtime-detail-bottom-${width}.png` });
   await page.goto('http://127.0.0.1:5173/#/pages/groups/index');
   await page.locator('.group-card').first().waitFor();
   await page.waitForFunction(() => [...document.images].every(image => image.complete));
@@ -49,7 +54,7 @@ for (const width of [393, 320]) {
     if (count > 1) assert.ok(Math.max(...sizes.map(item => item.width)) - Math.min(...sizes.map(item => item.width)) < 1);
   }
   assert.equal(await cards.nth(2).locator('.avatar-stack__more').innerText(), '+1');
-  await page.screenshot({ path: `local-tests/detail-refresh-20261014/runtime-list-${width}.png` });
+  await page.screenshot({ path: `${output}/runtime-list-${width}.png` });
   await page.close();
 }
 const page = await browser.newPage({ viewport: { width: 393, height: 852 } });

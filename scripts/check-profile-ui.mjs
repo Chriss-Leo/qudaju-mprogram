@@ -1,8 +1,11 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium } from '/Users/chris/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 const base=process.env.JUSHE_BASE_URL || 'http://127.0.0.1:5186/';
-const output='local-tests/profile-20261015';fs.mkdirSync(output,{recursive:true});
+const output = mkdtempSync(join(tmpdir(), 'jushe-profile-20261015-'));
+console.log('截图目录', output);
 const browser=await chromium.launch();
 try {
  const errors=[];

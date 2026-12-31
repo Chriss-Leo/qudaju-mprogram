@@ -1,5 +1,10 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { chromium } from '/Users/chris/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs';
 import assert from 'node:assert/strict';
+const output = mkdtempSync(join(tmpdir(), 'jushe-flows-20261014-'));
+console.log('截图目录', output);
 const browser = await chromium.launch();
 for (const width of [320,393,1200]) {
   const page = await browser.newPage({viewport:{width,height:852}});
@@ -7,12 +12,12 @@ for (const width of [320,393,1200]) {
   await page.locator('.apply-note').waitFor();
   const fits = await page.locator('.apply-note').evaluate(el => { const r=el.getBoundingClientRect(); const p=el.parentElement.getBoundingClientRect(); return r.x>=p.x && r.right<=p.right+1; });
   assert.ok(fits,`apply textarea containment ${width}`);
-  await page.screenshot({path:`local-tests/flows-20261014/apply-fixed-${width}.png`});
+  await page.screenshot({path:`${output}/apply-fixed-${width}.png`});
   await page.goto('http://127.0.0.1:5173/#/pages/group-members/index?id=my-game');
   await page.getByText('发起聊天',{exact:true}).click();
   const memberFits = await page.locator('.member-invite-input').evaluate(el => { const r=el.getBoundingClientRect(); const p=el.parentElement.getBoundingClientRect(); return r.x>=p.x && r.right<=p.right+1; });
   assert.ok(memberFits,`member textarea containment ${width}`);
-  await page.screenshot({path:`local-tests/flows-20261014/member-sheet-fixed-${width}.png`});
+  await page.screenshot({path:`${output}/member-sheet-fixed-${width}.png`});
   await page.close();
 }
 const page = await browser.newPage({viewport:{width:393,height:852}});
@@ -33,7 +38,7 @@ await page.goto('http://127.0.0.1:5173/#/pages/chat/index?id=invite-me');
 await page.locator('.chat-bubble').filter({hasText:'旧会话保留历史'}).waitFor();
 assert.equal(await page.locator('.chat-input').count(),0);
 assert.equal(await page.locator('.chat-bubble').filter({hasText:'旧会话保留历史'}).count(),1);
-await page.screenshot({path:'local-tests/flows-20261014/reapply-chat-closed-393.png'});
+await page.screenshot({path:`${output}/reapply-chat-closed-393.png`});
 await page.reload();
 await page.locator('.flow-shell').waitFor();
 assert.equal(await page.locator('.chat-input').count(),0);
