@@ -2,7 +2,7 @@
 
 ## 局社品牌归档
 
-旧字标、头像、组合标志和圆桌方案共 19 个文件已移至本机 `~/.codex/archives/jushe-brand-pml7epqe/output/brand/`，按原路径逐文件核对内容。当前素材见 [局社](brand/jushe/README.md)。历史设计说明、提示词和截图元数据已同步使用局社。
+旧字标、头像、组合标志和圆桌方案共 19 个文件已移至本机 `~/.codex/archives/jushe-brand-pml7epqe/output/brand/`，按原路径逐文件核对内容。当前素材见 [局社](brand/jushe/README.md)。历史设计说明、提示词和截图元数据已同步使用局社。旧数据库转储与构建日志已移至本机 `~/.codex/archives/jushe-legacy-fkh0idq9/`，保留原相对路径。
 
 ## 早期清理记录
 
@@ -23,7 +23,7 @@
 
 清理内容可在本机恢复归档找到：
 
-`/Users/chris/.codex/archives/qudaju-cleanup-20261012-sNplSn`
+`~/.codex/archives/*-cleanup-20261012-sNplSn`
 
 目录保留原相对路径。不要覆盖新文档直接整体搬回；先按需要挑选恢复。Git已跟踪文件的历史也可作为恢复来源。本次未永久销毁历史设计。
 

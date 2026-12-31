@@ -4,7 +4,7 @@
 
 ## 启动
 
-需要 Go 1.25、PostgreSQL、Redis，以及与小程序一致的微信 AppID / AppSecret。这里不包含数据库或 Redis 的自动安装。新安装在 `jushe` 数据库执行 `script/pg.sql`，所有表直接创建在 `public`，不会启动时自动修改表结构。旧版两个 schema 的升级使用 `script/002_move_identity_to_public.up.sql`：保留数据迁表后删除空 schema，不使用 CASCADE。`script/legacy` 只保留已执行过的历史记录，不用于新安装。
+需要 Go 1.25、PostgreSQL、Redis，以及与小程序一致的微信 AppID / AppSecret。这里不包含数据库或 Redis 的自动安装。新安装在 `jushe` 数据库执行 `script/pg.sql`，所有表直接创建在 `public`，不会启动时自动修改表结构。旧版两个 schema 的升级使用 `psql -d jushe -v identity_schema=原用户模式名 -v base_schema=原语言模式名 -f script/002_move_identity_to_public.up.sql`，运行前用 `\dn` 确认并填写实际名称（两个参数均须提供，仅用于尚未迁入 public 的旧库）：保留数据迁表后删除空 schema，不使用 CASCADE。`script/legacy` 只保留已执行过的历史记录，不用于新安装。
 
 从 `backend/portal/identity` 目录运行。默认读取 `config/config.yaml`；配置值可通过以下环境变量覆盖：
 

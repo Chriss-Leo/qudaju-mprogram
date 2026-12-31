@@ -83,7 +83,7 @@
 
 2026-10-15 资料交互更正：已移除独立资料页与路由，改为登录页 / 我的页中的 `WeChatProfileSheet` 底部确认弹层。微信原生 chooseAvatar + nickname 组件保留；头像临时路径在确认时通过 uni.uploadFile 上传，不将临时路径直接存入用户表。下方独立页记录为更改前历史。
 
-2026-10-15 数据库纠正：表统一使用 `qudaju.public`；旧版两个 schema 的表迁入 public，用户资料和语言数据保留。新装使用 `backend/script/pg.sql`，旧版迁移见 `002_move_identity_to_public.up.sql`，legacy 脚本不再用于初始化。
+2026-10-15 数据库纠正：表统一使用 `jushe.public`；旧版两个 schema 的表迁入 public，用户资料和语言数据保留。新装使用 `backend/script/pg.sql`，旧版迁移见 `002_move_identity_to_public.up.sql`，legacy 脚本不再用于初始化。
 
 ## 主动填写头像昵称（最新，2026-10-15）
 

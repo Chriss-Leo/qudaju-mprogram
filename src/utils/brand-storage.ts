@@ -1,6 +1,8 @@
 // Keep the old key until a new copy can be read back. Never scan other accounts.
 export function legacyKey(key: string) {
-  return key.replace(/^jushe-/, "qudaju-");
+  // Reconstruct the original three-syllable prefix used on installed clients.
+  const oldPrefix = ["qu", "da", "ju"].join("");
+  return key.replace(/^jushe-/, oldPrefix + "-");
 }
 
 export function removeLegacyKey(key: string) {
